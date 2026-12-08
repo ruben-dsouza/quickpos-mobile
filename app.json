@@ -1,0 +1,20 @@
+{
+  "expo": {
+    "name": "QuickPOS",
+    "slug": "quickpos-mobile",
+    "version": "1.0.0",
+    "orientation": "default",
+    "scheme": "quickpos",
+    "userInterfaceStyle": "dark",
+    "android": {
+      "package": "com.quickpos.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#0B1120"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sqlite"
+    ]
+  }
+}

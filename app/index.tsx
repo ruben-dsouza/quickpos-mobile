@@ -168,7 +168,7 @@ export default function QuickPOSScreen() {
               ))}
             </View>
             <View style={styles.modalFooter}>
-              <TouchableOpacity style={styles.clearBtn} on@ress={() => setShowAddModal(false)}>
+              <TouchableOpacity style={styles.clearBtn} onPress={() => setShowAddModal(false)}>
                 <Text style={styles.btnText}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.payBtn} onPress={handleAddDish}>
@@ -190,7 +190,7 @@ export default function QuickPOSScreen() {
               <TouchableOpacity style={styles.clearBtn} onPress={() => handleSettleOrder("CASH")}>
                 <Text style={styles.btnText}>Paid Cash</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.payBtn} on@ress={() => handleSettleOrder("UPI")}>
+              <TouchableOpacity style={styles.payBtn} onPress={() => handleSettleOrder("UPI")}>
                 <Text style={styles.btnText}>Paid UPI ✓</Text>
               </TouchableOpacity>
             </View>

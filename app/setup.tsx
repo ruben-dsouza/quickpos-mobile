@@ -1,5 +1,6 @@
 import React, { useCallback, useState } from "react";
-import { Alert, Platform, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { getSettings, saveSettings } from "../lib/db";
 
@@ -8,10 +9,11 @@ const TABLE_COUNTS = [4, 6, 8, 10, 12];
 
 export default function SetupScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const [restaurantName, setRestaurantName] = useState("QuickPOS");
   const [upiId, setUpiId] = useState("");
   const [gstRate, setGstRate] = useState(5);
-  const [tableCount, setTableCount] = useState(6);
+  const [tableCountInput, setTableCountInput] = useState("6");
 
   useFocusEffect(
     useCallback(() => {
@@ -19,23 +21,31 @@ export default function SetupScreen() {
       setRestaurantName(current.restaurant_name);
       setUpiId(current.upi_id);
       setGstRate(current.gst_rate);
-      setTableCount(current.table_count);
+      setTableCountInput(String(current.table_count));
     }, [])
   );
+
+  const parsedTables = parseInt(tableCountInput, 10);
+
+  const handleTableTextChange = (text: string) => {
+    const digitsOnly = text.replace(/[^0-9]/g, "");
+    setTableCountInput(digitsOnly);
+  };
 
   const handleSave = () => {
     if (!restaurantName.trim()) {
       Alert.alert("Missing Name", "Please enter your restaurant or cafe name.");
       return;
     }
-    saveSettings({ restaurant_name: restaurantName, upi_id: upiId, gst_rate: gstRate, table_count: tableCount });
-    Alert.alert("Saved", "Restaurant profile updated offline.", [
+    const count = Number.isNaN(parsedTables) ? 0 : Math.min(Math.max(parsedTables, 0), 50);
+    saveSettings({ restaurant_name: restaurantName, upi_id: upiId, gst_rate: gstRate, table_count: count });
+    Alert.alert("Saved", `Restaurant profile updated (${count} tables + Parcel).`, [
       { text: "Go to Take Orders", onPress: () => router.replace("/") },
     ]);
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <View style={[styles.container, { paddingTop: Math.max(insets.top, 24) + 12 }]}>
       <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
         <Text style={styles.title}>Restaurant Setup</Text>
         <Text style={styles.subtitle}>Stored 100% offline in local SQLite</Text>
@@ -80,25 +90,35 @@ export default function SetupScreen() {
             {TABLE_COUNTS.map((cnt) => (
               <TouchableOpacity
                 key={cnt}
-                style={[styles.chip, tableCount === cnt && styles.chipActive]}
-                onPress={() => setTableCount(cnt)}
+                style={[styles.chip, parsedTables === cnt && styles.chipActive]}
+                onPress={() => setTableCountInput(String(cnt))}
               >
                 <Text style={styles.chipText}>{cnt} Tables</Text>
               </TouchableOpacity>
             ))}
           </View>
+          <TextInput
+            style={[styles.input, { marginTop: 10 }]}
+            placeholder="Custom table count (0–50, e.g. 15)"
+            placeholderTextColor="#64748B"
+            keyboardType="number-pad"
+            maxLength={2}
+            value={tableCountInput}
+            onChangeText={handleTableTextChange}
+          />
+          <Text style={styles.hint}>Enter 0 for Parcel-only counter, or any number up to 50 tables.</Text>
         </View>
 
         <TouchableOpacity style={styles.saveBtn} onPress={handleSave}>
           <Text style={styles.saveBtnText}>Save & Start Billing</Text>
         </TouchableOpacity>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#0B1120", paddingHorizontal: 18, paddingTop: Platform.OS === "android" ? (StatusBar.currentHeight ?? 24) + 12 : 18 },
+  container: { flex: 1, backgroundColor: "#0B1120", paddingHorizontal: 18 },
   title: { color: "#F8FAFC", fontSize: 22, fontWeight: "800" },
   subtitle: { color: "#10B981", fontSize: 12, marginBottom: 16 },
   card: { backgroundColor: "#1E293B", padding: 18, borderRadius: 14, marginBottom: 16 },

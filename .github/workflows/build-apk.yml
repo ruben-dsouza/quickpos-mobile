@@ -17,15 +17,19 @@ jobs:
           java-version: "17"
       - run: npm install --legacy-peer-deps
       - run: CI=1 npx expo prebuild --platform android
-      - name: Enable R8 shrinking and debug signing for release
+      - name: Configure arm64 R8 release build
         working-directory: android
         run: |
-          sed -i 's/enableMinifyInReleaseB=false/enableMinifyInReleaseB=true/g' gradle.properties
-          sed -i 's/enableShrinkResourcesInReleaseB=false/enableShrinkResourcesInReleaseB=true/g' gradle.properties
-          sed -i '/release {p//} ss/initWith debug{/signingConfig signingConfigs.debug{/p' app/build.gradle
+          printf "\nandroid.enableMinifyInReleaseBuilds=true\nandroid.enableShrinkResourcesInReleaseBuilds=true\nreactNativeArchitectures=arm64-v8a\n" >> gradle.properties
+          node -e '
+            const fs = require("fs");
+            let g = fs.readFileSync("app/build.gradle", "utf8");
+            g = g.replace(/release\s*\{/, "release {\n            signingConfig signingConfigs.debug");
+            fs.writeFileSync("app/build.gradle", g);
+          '
       - name: Build arm64-v8a Release APK
         working-directory: android
-        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
+        run: ./gradlew assembleRelease
       - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:

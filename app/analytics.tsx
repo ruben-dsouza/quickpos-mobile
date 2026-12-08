@@ -1,11 +1,13 @@
 import React, { useCallback, useState } from "react";
-import { SafeAreaView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect } from "expo-router";
 import * as FileSystem from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { db, getTodayAnalytics } from "../lib/db";
 
 export default function AnalyticsScreen() {
+  const insets = useSafeAreaInsets();
   const [revenue, setRevenue] = useState(0);
   const [orderCount, setOrderCount] = useState(0);
   const [upiTotal, setUpiTotal] = useState(0);
@@ -31,8 +33,8 @@ export default function AnalyticsScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <Text style={styles.title}>Local SQLITE Analytics</Text>
+    <View style={[styles.container, { paddingTop: Math.max(insets.top, 28) + 12 }]}>
+      <Text style={styles.title}>Local SQLite Analytics</Text>
       <Text style={styles.subtitle}>100% Offline • Zero Cloud Latency</Text>
       <View style={styles.card}>
         <Text style={styles.cardLabel}>Today's Total Sales</Text>
@@ -52,12 +54,12 @@ export default function AnalyticsScreen() {
       <TouchableOpacity style={styles.exportBtn} onPress={exportCsv}>
         <Text style={styles.exportText}>Export Sales CSV</Text>
       </TouchableOpacity>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#0B1120", padding: 18 },
+  container: { flex: 1, backgroundColor: "#0B1120", paddingHorizontal: 18, paddingBottom: 18 },
   title: { color: "#F8FAFC", fontSize: 22, fontWeight: "800" },
   subtitle: { color: "#10B981", fontSize: 12, marginBottom: 18 },
   card: { backgroundColor: "#1E293B", padding: 18, borderRadius: 14, marginBottom: 12 },

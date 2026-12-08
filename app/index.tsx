@@ -1,5 +1,6 @@
 import React, { useCallback, useState } from "react";
-import { Modal, Platform, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Modal, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import QRCode from "react-native-qrcode-svg";
 import { BRAND } from "../constants/brand";
@@ -17,6 +18,7 @@ const DISH_PRESETS = [
 
 export default function QuickPOSScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const [settings, setSettings] = useState<RestaurantSettings>({
     restaurant_name: BRAND.appName,
     upi_id: "",
@@ -101,7 +103,7 @@ export default function QuickPOSScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <View style={[styles.container, { paddingTop: Math.max(insets.top, 28) + 12 }]}>
       <View style={styles.header}>
         <View style={{ flex: 1, paddingRight: 8 }}>
           <Text style={styles.brandTitle} numberOfLines={1}>{settings.restaurant_name}</Text>
@@ -234,7 +236,7 @@ export default function QuickPOSScreen() {
           </View>
         </View>
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 }
 

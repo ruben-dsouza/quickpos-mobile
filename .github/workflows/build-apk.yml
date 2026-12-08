@@ -17,11 +17,17 @@ jobs:
           java-version: "17"
       - run: npm install --legacy-peer-deps
       - run: CI=1 npx expo prebuild --platform android
-      - name: Build Debug APK
+      - name: Enable R8 shrinking and debug signing for release
         working-directory: android
-        run: ./gradlew assembleDebug
-      - name: Upload APK
+        run: |
+          sed -i 's/enableMinifyInReleaseB=false/enableMinifyInReleaseB=true/g' gradle.properties
+          sed -i 's/enableShrinkResourcesInReleaseB=false/enableShrinkResourcesInReleaseB=true/g' gradle.properties
+          sed -i '/release {p//} ss/initWith debug{/signingConfig signingConfigs.debug{/p' app/build.gradle
+      - name: Build arm64-v8a Release APK
+        working-directory: android
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
+      - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: quickpos-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: quickpos-arm64-release-apk
+          path: android/app/build/outputs/apk/release/app-release.apk

@@ -1,5 +1,5 @@
 import { Tabs } from "expo-router";
-import { UtensilsCrossed, BarChart3 } from "lucide-react-native";
+import { UtensilsCrossed, BarChart3, Settings } from "lucide-react-native";
 
 export default function RootLayout() {
   return (
@@ -11,6 +11,7 @@ export default function RootLayout() {
     }}>
       <Tabs.Screen name="index" options={{ title: "Take Orders", tabBarIcon: ({ color, size }) => <UtensilsCrossed color={color} size={size} /> }} />
       <Tabs.Screen name="analytics" options={{ title: "Analytics", tabBarIcon: ({ color, size }) => <BarChart3 color={color} size={size} /> }} />
+      <Tabs.Screen name="setup" options={{ title: "Setup", tabBarIcon: ({ color, size }) => <Settings color={color} size={size} /> }} />
     </Tabs>
   );
 }

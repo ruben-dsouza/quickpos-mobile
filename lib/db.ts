@@ -5,6 +5,14 @@ export interface MenuItem {
   id: number; name: string; price: number; cost: number; category: string; emoji: string; is_veg: number;
 }
 
+export interface RestaurantSettings {
+  restaurant_name: string;
+  upi_id: string;
+  gst_rate: number;
+  table_count: number;
+  is_configured: number;
+}
+
 export function initDatabase() {
   db.execSync(`
     PRAGMA journal_mode = WAL;
@@ -17,7 +25,31 @@ export function initDatabase() {
       gst_amount REAL DEFAULT 0, total REAL NOT NULL, payment_mode TEXT DEFAULT 'UPI',
       status TEXT DEFAULT 'PAID', created_at TEXT DEFAULT (datetime('now', 'localtime'))
     );
+    CREATE TABLE IF NOT EXISTS settings (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      restaurant_name TEXT DEFAULT 'QuickPOS',
+      upi_id TEXT DEFAULT '',
+      gst_rate REAL DEFAULT 5,
+      table_count INTEGER DEFAULT 6,
+      is_configured INTEGER DEFAULT 0
+    );
+    INSERT OR IGNORE INTO settings (id, restaurant_name, upi_id, gst_rate, table_count, is_configured)
+    VALUES (1, 'QuickPOS', '', 5, 6, 0);
   `);
+}
+
+export function getSettings(): RestaurantSettings {
+  initDatabase();
+  const row = db.getFirstSync<RestaurantSettings>("SELECT * FROM settings WHERE id = 1");
+  return row ?? { restaurant_name: "QuickPOS", upi_id: "", gst_rate: 5, table_count: 6, is_configured: 0 };
+}
+
+export function saveSettings(s: Omit<RestaurantSettings, "is_configured">) {
+  initDatabase();
+  db.runSync(
+    "UPDATE settings SET restaurant_name = ?, upi_id = ?, gst_rate = ?, table_count = ?, is_configured = 1 WHERE id = 1",
+    [s.restaurant_name.trim() || "QuickPOS", s.upi_id.trim(), s.gst_rate, s.table_count]
+  );
 }
 
 export function getMenuItems(): MenuItem[] {

@@ -1,21 +1,29 @@
-import React, { useEffect, useState } from "react";
-import { Modal, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import React, { useCallback, useState } from "react";
+import { Modal, Platform, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { useFocusEffect, useRouter } from "expo-router";
 import QRCode from "react-native-qrcode-svg";
 import { BRAND } from "../constants/brand";
-import { addMenuItem, db, getMenuItems, getTodayAnalytics, initDatabase, MenuItem } from "../lib/db";
+import { addMenuItem, db, getMenuItems, getSettings, getTodayAnalytics, initDatabase, MenuItem, RestaurantSettings } from "../lib/db";
 import { buildUpiUri } from "../lib/upi";
 
-const TABLES = ["T1", "T2", "T3", "T4", "T5", "T6", "Parcel"];
 const QUICK_PRICES = [15, 20, 30, 50, 80, 100, 150, 200];
-const EMOJIS = ["☕", "🍔", "☫", "🍜", "☯", "🍪", "☗", "🍹"];
+const EMOJIS = ["☕", "🍔", "🫓", "🍜", "🍛", "🍪", "🍲", "🍹"];
 const DISH_PRESETS = [
   { name: "Masala Chai", price: 20, emoji: "☕", veg: 1 },
   { name: "Vada Pav", price: 20, emoji: "🍔", veg: 1 },
-  { name: "Masala Dosa", price: 70, emoji: "☫", veg: 1 },
+  { name: "Masala Dosa", price: 70, emoji: "🫓", veg: 1 },
   { name: "Chicken Fried Rice", price: 140, emoji: "🍜", veg: 0 },
 ];
 
 export default function QuickPOSScreen() {
+  const router = useRouter();
+  const [settings, setSettings] = useState<RestaurantSettings>({
+    restaurant_name: BRAND.appName,
+    upi_id: "",
+    gst_rate: 5,
+    table_count: 6,
+    is_configured: 0,
+  });
   const [menu, setMenu] = useState<MenuItem[]>([]);
   const [selectedTable, setSelectedTable] = useState("T1");
   const [cart, setCart] = useState<{ item: MenuItem; qty: number }[]>([]);
@@ -29,16 +37,29 @@ export default function QuickPOSScreen() {
 
   const [showBillModal, setShowBillModal] = useState(false);
 
-  const refreshData = () => {
+  const refreshData = useCallback(() => {
+    initDatabase();
+    const s = getSettings();
+    setSettings(s);
+    if (s.is_configured === 0) {
+      router.replace("/setup");
+      return;
+    }
     setMenu(getMenuItems());
     const stats = getTodayAnalytics();
     setTodayRevenue(stats.summary?.revenue ?? 0);
-  };
+  }, [router]);
 
-  useEffect(() => {
-    initDatabase();
-    refreshData();
-  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      refreshData();
+    }, [refreshData])
+  );
+
+  const tables = [
+    ...Array.from({ length: settings.table_count }, (_, i) => `T${i + 1}`),
+    "Parcel",
+  ];
 
   const handleAddDish = () => {
     if (!dishName.trim() || dishPrice <= 0) return;
@@ -57,15 +78,15 @@ export default function QuickPOSScreen() {
   };
 
   const addToCart = (item: MenuItem) => {
-    setCart((Prev) => {
-      const existing = Prev.find((c) => c.item.id === item.id);
-      if (existing) return Prev.map((c) => (c.item.id === item.id ? { ...c, qty: c.qty + 1 } : c));
-      return [...Prev, { item, qty: 1 }];
+    setCart((prev) => {
+      const existing = prev.find((c) => c.item.id === item.id);
+      if (existing) return prev.map((c) => (c.item.id === item.id ? { ...c, qty: c.qty + 1 } : c));
+      return [...prev, { item, qty: 1 }];
     });
   };
 
   const subtotal = cart.reduce((sum, c) => sum + c.item.price * c.qty, 0);
-  const gst = Math.round(subtotal * 0.05 * 100) / 100;
+  const gst = Math.round(subtotal * (settings.gst_rate / 100) * 100) / 100;
   const grandTotal = subtotal + gst;
 
   const handleSettleOrder = (mode: "UPI" | "CASH") => {
@@ -82,9 +103,9 @@ export default function QuickPOSScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <View>
-          <Text style={styles.brandTitle}>{BRAND.appName}</Text>
-          <Text style={styles.subText}>Offline SQLite • Today: ₹�todayRevenue.toFixed(0)}</Text>
+        <View style={{ flex: 1, paddingRight: 8 }}>
+          <Text style={styles.brandTitle} numberOfLines={1}>{settings.restaurant_name}</Text>
+          <Text style={styles.subText}>Offline SQLite • Today: ₹{todayRevenue.toFixed(0)}</Text>
         </View>
         <TouchableOpacity style={styles.addBtn} onPress={() => setShowAddModal(true)}>
           <Text style={styles.addBtnText}>+ Add to Menu</Text>
@@ -92,7 +113,7 @@ export default function QuickPOSScreen() {
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tableRow}>
-        {TABLES.map((t) => (
+        {tables.map((t) => (
           <TouchableOpacity key={t} style={[styles.tableChip, selectedTable === t && styles.tableChipActive]} onPress={() => setSelectedTable(t)}>
             <Text style={styles.tableText}>{t}</Text>
           </TouchableOpacity>
@@ -113,7 +134,7 @@ export default function QuickPOSScreen() {
             {menu.map((item) => (
               <TouchableOpacity key={item.id} style={styles.menuCard} onPress={() => addToCart(item)}>
                 <Text style={styles.emoji}>{item.emoji}</Text>
-                <Text style={styles.itemName} numberOfLines={1}>{item.is_veg ? "🟢" : "🔴" } {item.name}</Text>
+                <Text style={styles.itemName} numberOfLines={1}>{item.is_veg ? "🟢" : "🔴"} {item.name}</Text>
                 <Text style={styles.itemPrice}>₹{item.price}</Text>
               </TouchableOpacity>
             ))}
@@ -124,7 +145,9 @@ export default function QuickPOSScreen() {
       {cart.length > 0 && (
         <View style={styles.cartBar}>
           <View>
-            <Text style={styles.cartLabel}>{selectedTable} • {cart.reduce((s, c) => s + c.qty, 0)} items (incl. 5% GST)</Text>
+            <Text style={styles.cartLabel}>
+              {selectedTable} • {cart.reduce((s, c) => s + c.qty, 0)} items {settings.gst_rate > 0 ? `(incl. ${settings.gst_rate}% GST)` : "(No GST)"}
+            </Text>
             <Text style={styles.cartTotal}>₹{grandTotal.toFixed(2)}</Text>
           </View>
           <View style={styles.cartActions}>
@@ -141,7 +164,7 @@ export default function QuickPOSScreen() {
       <Modal visible={showAddModal} animationType="slide" transparent>
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Add Dish to {BRAND.appName}</Text>
+            <Text style={styles.modalTitle}>Add Dish to {settings.restaurant_name}</Text>
             <Text style={styles.label}>Quick Tap Presets:</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
               {DISH_PRESETS.map((p) => (
@@ -163,7 +186,7 @@ export default function QuickPOSScreen() {
             <View style={styles.rowWrap}>
               {QUICK_PRICES.map((amt) => (
                 <TouchableOpacity key={amt} style={[styles.priceChip, dishPrice === amt && styles.priceChipActive]} onPress={() => setDishPrice(amt)}>
-                  <Text style={styles.btnText}>₹�amt}</Text>
+                  <Text style={styles.btnText}>₹{amt}</Text>
                 </TouchableOpacity>
               ))}
             </View>
@@ -183,9 +206,23 @@ export default function QuickPOSScreen() {
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalCard, { alignItems: "center" }]}>
             <Text style={styles.modalTitle}>{selectedTable} • Scan to Pay ₹{grandTotal.toFixed(2)}</Text>
-            <View style={styles.qrWrapper}>
-              <QRCode value={buildUpiUri({ upiId: "merchant@upi", payeeName: BRAND.appName, amount: grandTotal, billNote: `${BRAND.defaultUpiNotePrefix} ${selectedTable}` })} size={180} />
-            </View>
+            {settings.upi_id ? (
+              <View style={styles.qrWrapper}>
+                <QRCode
+                  value={buildUpiUri({
+                    upiId: settings.upi_id,
+                    payeeName: settings.restaurant_name,
+                    amount: grandTotal,
+                    billNote: `${BRAND.defaultUpiNotePrefix} ${selectedTable}`,
+                  })}
+                  size={180}
+                />
+              </View>
+            ) : (
+              <TouchableOpacity style={styles.noUpiBox} onPress={() => { setShowBillModal(false); router.push("/setup"); }}>
+                <Text style={styles.noUpiText}>No UPI ID configured yet. Tap here to add your UPI ID in Setup, or settle as Cash below.</Text>
+              </TouchableOpacity>
+            )}
             <View style={styles.modalFooter}>
               <TouchableOpacity style={styles.clearBtn} onPress={() => handleSettleOrder("CASH")}>
                 <Text style={styles.btnText}>Paid Cash</Text>
@@ -202,7 +239,7 @@ export default function QuickPOSScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#0B1120", padding: 16 },
+  container: { flex: 1, backgroundColor: "#0B1120", paddingHorizontal: 16, paddingBottom: 12, paddingTop: Platform.OS === "android" ? (StatusBar.currentHeight ?? 24) + 10 : 16 },
   header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 14 },
   brandTitle: { color: "#F8FAFC", fontSize: 22, fontWeight: "800" },
   subText: { color: "#10B981", fontSize: 12, marginTop: 2 },
@@ -243,4 +280,6 @@ const styles = StyleSheet.create({
   priceChipActive: { backgroundColor: "#059669" },
   modalFooter: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 18 },
   qrWrapper: { backgroundColor: "#FFFFFF", padding: 14, borderRadius: 12, marginVertical: 12 },
+  noUpiBox: { backgroundColor: "#0F172A", borderWidth: 1, borderColor: "#F59E0B", borderRadius: 12, padding: 14, marginVertical: 12 },
+  noUpiText: { color: "#FBBF24", fontSize: 13, textAlign: "center", lineHeight: 19 },
 });

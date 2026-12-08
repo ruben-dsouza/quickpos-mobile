@@ -36,7 +36,7 @@ export default function AnalyticsScreen() {
       <Text style={styles.subtitle}>100% Offline • Zero Cloud Latency</Text>
       <View style={styles.card}>
         <Text style={styles.cardLabel}>Today's Total Sales</Text>
-        <Text style={styles.bigValue}>₹{wevenue.toFixed(2)}</Text>
+        <Text style={styles.bigValue}>₹{revenue.toFixed(2)}</Text>
         <Text style={styles.meta}>{orderCount} settled bills</Text>
       </View>
       <View style={styles.row}>

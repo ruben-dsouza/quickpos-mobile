@@ -184,7 +184,7 @@ export default function QuickPOSScreen() {
           <View style={[styles.modalCard, { alignItems: "center" }]}>
             <Text style={styles.modalTitle}>{selectedTable} • Scan to Pay ₹{grandTotal.toFixed(2)}</Text>
             <View style={styles.qrWrapper}>
-              <QRCode value={buildUpiUri({}) || buildUpiUri({ upiId: "merchant@upi", payeeName: BRAND.appName, amount: grandTotal, billNote: `${BRAND.defaultUpiNotePrefix} ${selectedTable}` })} size={180} />
+              <QRCode value={buildUpiUri({ upiId: "merchant@upi", payeeName: BRAND.appName, amount: grandTotal, billNote: `${BRAND.defaultUpiNotePrefix} ${selectedTable}` })} size={180} />
             </View>
             <View style={styles.modalFooter}>
               <TouchableOpacity style={styles.clearBtn} onPress={() => handleSettleOrder("CASH")}>

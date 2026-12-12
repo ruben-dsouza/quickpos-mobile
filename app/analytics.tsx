@@ -1,9 +1,11 @@
 import React, { useCallback, useState } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect } from "expo-router";
-import * as FileSystem from "expo-file-system";
+import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
+import { ActionButton } from "../components/ui/ActionButton";
+import { THEME } from "../constants/theme";
 import { db, getTodayAnalytics } from "../lib/db";
 
 export default function AnalyticsScreen() {
@@ -44,30 +46,27 @@ export default function AnalyticsScreen() {
       <View style={styles.row}>
         <View style={[styles.card, { flex: 1 }]}>
           <Text style={styles.cardLabel}>UPI Payments</Text>
-          <Text style={[styles.midValue, { color: "#34D399" }]}>₹{upiTotal.toFixed(2)}</Text>
+          <Text style={[styles.midValue, { color: THEME.text.accentLight }]}>₹{upiTotal.toFixed(2)}</Text>
         </View>
         <View style={[styles.card, { flex: 1 }]}>
           <Text style={styles.cardLabel}>Cash Drawer</Text>
-          <Text style={[styles.midValue, { color: "#FBBF24" }]}>₹{cashTotal.toFixed(2)}</Text>
+          <Text style={[styles.midValue, { color: THEME.text.warning }]}>₹{cashTotal.toFixed(2)}</Text>
         </View>
       </View>
-      <TouchableOpacity style={styles.exportBtn} onPress={exportCsv}>
-        <Text style={styles.exportText}>Export Sales CSV</Text>
-      </TouchableOpacity>
+      <ActionButton label="Export Sales CSV" onPress={exportCsv} style={styles.exportBtn} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#0B1120", paddingHorizontal: 18, paddingBottom: 18 },
-  title: { color: "#F8FAFC", fontSize: 22, fontWeight: "800" },
-  subtitle: { color: "#10B981", fontSize: 12, marginBottom: 18 },
-  card: { backgroundColor: "#1E293B", padding: 18, borderRadius: 14, marginBottom: 12 },
+  container: { flex: 1, backgroundColor: THEME.surface.screen, paddingHorizontal: 18, paddingBottom: 18 },
+  title: { color: THEME.text.primary, fontSize: 22, fontWeight: "800" },
+  subtitle: { color: THEME.text.accent, fontSize: 12, marginBottom: 18 },
+  card: { backgroundColor: THEME.surface.card, padding: 18, borderRadius: 14, marginBottom: 12 },
   row: { flexDirection: "row", gap: 12 },
-  cardLabel: { color: "#94A3B8", fontSize: 13, fontWeight: "600" },
-  bigValue: { color: "#F8FAFC", fontSize: 32, fontWeight: "800", marginTop: 6 },
+  cardLabel: { color: THEME.text.muted, fontSize: 13, fontWeight: "600" },
+  bigValue: { color: THEME.text.primary, fontSize: 32, fontWeight: "800", marginTop: 6 },
   midValue: { fontSize: 22, fontWeight: "800", marginTop: 6 },
-  meta: { color: "#CBD5E1", fontSize: 13, marginTop: 4 },
-  exportBtn: { backgroundColor: "#10B981", padding: 15, borderRadius: 12, alignItems: "center", marginTop: 10 },
-  exportText: { color: "#052E16", fontWeight: "800", fontSize: 15 },
+  meta: { color: THEME.text.secondary, fontSize: 13, marginTop: 4 },
+  exportBtn: { padding: 15, borderRadius: 12, marginTop: 10 },
 });

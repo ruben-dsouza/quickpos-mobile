@@ -1,9 +1,13 @@
 import React, { useCallback, useState } from "react";
-import { Modal, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Modal, Platform, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import QRCode from "react-native-qrcode-svg";
+import { ActionButton } from "../components/ui/ActionButton";
+import { FormTextInput } from "../components/ui/FormTextInput";
+import { SelectableChip } from "../components/ui/SelectableChip";
 import { BRAND } from "../constants/brand";
+import { THEME } from "../constants/theme";
 import { addMenuItem, db, getMenuItems, getSettings, getTodayAnalytics, initDatabase, MenuItem, RestaurantSettings } from "../lib/db";
 import { buildUpiUri } from "../lib/upi";
 
@@ -109,16 +113,19 @@ export default function QuickPOSScreen() {
           <Text style={styles.brandTitle} numberOfLines={1}>{settings.restaurant_name}</Text>
           <Text style={styles.subText}>Offline SQLite • Today: ₹{todayRevenue.toFixed(0)}</Text>
         </View>
-        <TouchableOpacity style={styles.addBtn} onPress={() => setShowAddModal(true)}>
-          <Text style={styles.addBtnText}>+ Add to Menu</Text>
-        </TouchableOpacity>
+        <ActionButton label="+ Add to Menu" onPress={() => setShowAddModal(true)} style={styles.addBtn} />
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tableRow}>
         {tables.map((t) => (
-          <TouchableOpacity key={t} style={[styles.tableChip, selectedTable === t && styles.tableChipActive]} onPress={() => setSelectedTable(t)}>
-            <Text style={styles.tableText}>{t}</Text>
-          </TouchableOpacity>
+          <SelectableChip
+            key={t}
+            label={t}
+            selected={selectedTable === t}
+            onPress={() => setSelectedTable(t)}
+            surface="screen"
+            style={styles.tableChip}
+          />
         ))}
       </ScrollView>
 
@@ -127,9 +134,7 @@ export default function QuickPOSScreen() {
           <View style={styles.emptyBox}>
             <Text style={styles.emptyTitle}>No menu items yet</Text>
             <Text style={styles.emptySub}>Tap below to add your dishes and prices in seconds.</Text>
-            <TouchableOpacity style={styles.addBtnLarge} onPress={() => setShowAddModal(true)}>
-              <Text style={styles.addBtnText}>+ Add to Menu</Text>
-            </TouchableOpacity>
+            <ActionButton label="+ Add to Menu" onPress={() => setShowAddModal(true)} style={styles.addBtnLarge} />
           </View>
         ) : (
           <View style={styles.grid}>
@@ -153,12 +158,8 @@ export default function QuickPOSScreen() {
             <Text style={styles.cartTotal}>₹{grandTotal.toFixed(2)}</Text>
           </View>
           <View style={styles.cartActions}>
-            <TouchableOpacity style={styles.clearBtn} onPress={() => setCart([])}>
-              <Text style={styles.btnText}>Clear</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.payBtn} onPress={() => setShowBillModal(true)}>
-              <Text style={styles.btnText}>Bill & UPI QR</Text>
-            </TouchableOpacity>
+            <ActionButton variant="secondary" label="Clear" onPress={() => setCart([])} style={styles.clearBtn} />
+            <ActionButton variant="primary" label="Bill & UPI QR" onPress={() => setShowBillModal(true)} style={styles.payBtn} />
           </View>
         </View>
       )}
@@ -183,22 +184,23 @@ export default function QuickPOSScreen() {
                 </TouchableOpacity>
               ))}
             </View>
-            <TextInput style={styles.input} placeholder="Dish Name (e.g., Paneer Roll)" placeholderTextColor="#64748B" value={dishName} onChangeText={setDishName} />
+            <FormTextInput style={styles.input} placeholder="Dish Name (e.g., Paneer Roll)" value={dishName} onChangeText={setDishName} />
             <Text style={styles.label}>Price: ₹{dishPrice}</Text>
             <View style={styles.rowWrap}>
               {QUICK_PRICES.map((amt) => (
-                <TouchableOpacity key={amt} style={[styles.priceChip, dishPrice === amt && styles.priceChipActive]} onPress={() => setDishPrice(amt)}>
-                  <Text style={styles.btnText}>₹{amt}</Text>
-                </TouchableOpacity>
+                <SelectableChip
+                  key={amt}
+                  label={`₹${amt}`}
+                  selected={dishPrice === amt}
+                  onPress={() => setDishPrice(amt)}
+                  surface="card"
+                  style={styles.priceChip}
+                />
               ))}
             </View>
             <View style={styles.modalFooter}>
-              <TouchableOpacity style={styles.clearBtn} onPress={() => setShowAddModal(false)}>
-                <Text style={styles.btnText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.payBtn} onPress={handleAddDish}>
-                <Text style={styles.btnText}>✓ Add to Menu List</Text>
-              </TouchableOpacity>
+              <ActionButton variant="secondary" label="Cancel" onPress={() => setShowAddModal(false)} style={styles.clearBtn} />
+              <ActionButton variant="primary" label="✓ Add to Menu List" onPress={handleAddDish} style={styles.payBtn} />
             </View>
           </View>
         </View>
@@ -226,12 +228,8 @@ export default function QuickPOSScreen() {
               </TouchableOpacity>
             )}
             <View style={styles.modalFooter}>
-              <TouchableOpacity style={styles.clearBtn} onPress={() => handleSettleOrder("CASH")}>
-                <Text style={styles.btnText}>Paid Cash</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.payBtn} onPress={() => handleSettleOrder("UPI")}>
-                <Text style={styles.btnText}>Paid UPI ✓</Text>
-              </TouchableOpacity>
+              <ActionButton variant="secondary" label="Paid Cash" onPress={() => handleSettleOrder("CASH")} style={styles.clearBtn} />
+              <ActionButton variant="primary" label="Paid UPI ✓" onPress={() => handleSettleOrder("UPI")} style={styles.payBtn} />
             </View>
           </View>
         </View>
@@ -241,47 +239,42 @@ export default function QuickPOSScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#0B1120", paddingHorizontal: 16, paddingBottom: 12, paddingTop: Platform.OS === "android" ? (StatusBar.currentHeight ?? 24) + 10 : 16 },
+  container: { flex: 1, backgroundColor: THEME.surface.screen, paddingHorizontal: 16, paddingBottom: 12, paddingTop: Platform.OS === "android" ? (StatusBar.currentHeight ?? 24) + 10 : 16 },
   header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 14 },
-  brandTitle: { color: "#F8FAFC", fontSize: 22, fontWeight: "800" },
-  subText: { color: "#10B981", fontSize: 12, marginTop: 2 },
-  addBtn: { backgroundColor: "#10B981", paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10 },
-  addBtnLarge: { backgroundColor: "#10B981", paddingHorizontal: 22, paddingVertical: 14, borderRadius: 12, marginTop: 14 },
-  addBtnText: { color: "#052E16", fontWeight: "800", fontSize: 15 },
+  brandTitle: { color: THEME.text.primary, fontSize: 22, fontWeight: "800" },
+  subText: { color: THEME.text.accent, fontSize: 12, marginTop: 2 },
+  addBtn: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10 },
+  addBtnLarge: { paddingHorizontal: 22, paddingVertical: 14, borderRadius: 12, marginTop: 14 },
   tableRow: { maxHeight: 48, marginBottom: 14 },
-  tableChip: { backgroundColor: "#1E293B", paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, marginRight: 8 },
-  tableChipActive: { backgroundColor: "#059669" },
-  tableText: { color: "#F8FAFC", fontWeight: "700" },
+  tableChip: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, marginRight: 8 },
   menuArea: { flex: 1 },
-  emptyBox: { borderWidth: 1, borderStyle: "dashed", borderColor: "#334155", borderRadius: 16, padding: 32, alignItems: "center", marginTop: 24 },
-  emptyTitle: { color: "#F8FAFC", fontSize: 18, fontWeight: "700" },
-  emptySub: { color: "#94A3B8", textAlign: "center", marginTop: 6 },
+  emptyBox: { borderWidth: 1, borderStyle: "dashed", borderColor: THEME.border.dashed, borderRadius: 16, padding: 32, alignItems: "center", marginTop: 24 },
+  emptyTitle: { color: THEME.text.primary, fontSize: 18, fontWeight: "700" },
+  emptySub: { color: THEME.text.muted, textAlign: "center", marginTop: 6 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  menuCard: { width: "48%", backgroundColor: "#1E293B", padding: 14, borderRadius: 14 },
+  menuCard: { width: "48%", backgroundColor: THEME.surface.card, padding: 14, borderRadius: 14 },
   emoji: { fontSize: 28, marginBottom: 6 },
-  itemName: { color: "#F8FAFC", fontSize: 15, fontWeight: "700" },
-  itemPrice: { color: "#34D399", fontSize: 18, fontWeight: "800", marginTop: 4 },
-  cartBar: { backgroundColor: "#1E293B", padding: 14, borderRadius: 14, flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  cartLabel: { color: "#94A3B8", fontSize: 12 },
-  cartTotal: { color: "#F8FAFC", fontSize: 20, fontWeight: "800" },
+  itemName: { color: THEME.text.primary, fontSize: 15, fontWeight: "700" },
+  itemPrice: { color: THEME.text.accentLight, fontSize: 18, fontWeight: "800", marginTop: 4 },
+  cartBar: { backgroundColor: THEME.surface.card, padding: 14, borderRadius: 14, flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  cartLabel: { color: THEME.text.muted, fontSize: 12 },
+  cartTotal: { color: THEME.text.primary, fontSize: 20, fontWeight: "800" },
   cartActions: { flexDirection: "row", gap: 8 },
-  clearBtn: { backgroundColor: "#334155", paddingHorizontal: 14, paddingVertical: 12, borderRadius: 10 },
-  payBtn: { backgroundColor: "#10B981", paddingHorizontal: 16, paddingVertical: 12, borderRadius: 10 },
-  btnText: { color: "#F8FAFC", fontWeight: "700" },
-  modalBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.75)", justifyContent: "center", padding: 18 },
-  modalCard: { backgroundColor: "#1E293B", borderRadius: 16, padding: 18 },
-  modalTitle: { color: "#F8FAFC", fontSize: 18, fontWeight: "800", marginBottom: 12 },
-  label: { color: "#CBD5E1", fontSize: 13, fontWeight: "600", marginTop: 10, marginBottom: 6 },
-  presetChip: { backgroundColor: "#0F172A", paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, marginRight: 8 },
-  presetText: { color: "#34D399", fontWeight: "600", fontSize: 13 },
+  clearBtn: { paddingHorizontal: 14, paddingVertical: 12, borderRadius: 10 },
+  payBtn: { paddingHorizontal: 16, paddingVertical: 12, borderRadius: 10 },
+  modalBackdrop: { flex: 1, backgroundColor: THEME.surface.backdrop, justifyContent: "center", padding: 18 },
+  modalCard: { backgroundColor: THEME.surface.card, borderRadius: 16, padding: 18 },
+  modalTitle: { color: THEME.text.primary, fontSize: 18, fontWeight: "800", marginBottom: 12 },
+  label: { color: THEME.text.secondary, fontSize: 13, fontWeight: "600", marginTop: 10, marginBottom: 6 },
+  presetChip: { backgroundColor: THEME.surface.input, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, marginRight: 8 },
+  presetText: { color: THEME.text.accentLight, fontWeight: "600", fontSize: 13 },
   rowWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  emojiBtn: { backgroundColor: "#0F172A", padding: 8, borderRadius: 8 },
-  emojiBtnActive: { borderWidth: 2, borderColor: "#10B981" },
-  input: { backgroundColor: "#0F172A", color: "#F8FAFC", borderRadius: 10, padding: 12, fontSize: 16, marginTop: 12 },
-  priceChip: { backgroundColor: "#0F172A", paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 },
-  priceChipActive: { backgroundColor: "#059669" },
+  emojiBtn: { backgroundColor: THEME.surface.input, padding: 8, borderRadius: 8 },
+  emojiBtnActive: { borderWidth: 2, borderColor: THEME.border.inputFocus },
+  input: { fontSize: 16, marginTop: 12 },
+  priceChip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 },
   modalFooter: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 18 },
-  qrWrapper: { backgroundColor: "#FFFFFF", padding: 14, borderRadius: 12, marginVertical: 12 },
-  noUpiBox: { backgroundColor: "#0F172A", borderWidth: 1, borderColor: "#F59E0B", borderRadius: 12, padding: 14, marginVertical: 12 },
-  noUpiText: { color: "#FBBF24", fontSize: 13, textAlign: "center", lineHeight: 19 },
+  qrWrapper: { backgroundColor: THEME.surface.qr, padding: 14, borderRadius: 12, marginVertical: 12 },
+  noUpiBox: { backgroundColor: THEME.surface.input, borderWidth: 1, borderColor: THEME.border.warning, borderRadius: 12, padding: 14, marginVertical: 12 },
+  noUpiText: { color: THEME.text.warning, fontSize: 13, textAlign: "center", lineHeight: 19 },
 });

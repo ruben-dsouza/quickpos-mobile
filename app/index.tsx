@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import QRCode from "react-native-qrcode-svg";
 import { BRAND } from "../constants/brand";
-import { addMenuItem, db, getMenuItems, getSettings, getTodayAnalytics, initDatabase, MenuItem, RestaurantSettings } from "../lib/db";
+import { addMenuItem, db, getMenuItems, getSettings, getTodayRevenue, MenuItem, RestaurantSettings } from "../lib/db";
 import { buildUpiUri } from "../lib/upi";
 
 const QUICK_PRICES = [15, 20, 30, 50, 80, 100, 150, 200];
@@ -40,7 +40,6 @@ export default function QuickPOSScreen() {
   const [showBillModal, setShowBillModal] = useState(false);
 
   const refreshData = useCallback(() => {
-    initDatabase();
     const s = getSettings();
     setSettings(s);
     if (s.is_configured === 0) {
@@ -48,8 +47,7 @@ export default function QuickPOSScreen() {
       return;
     }
     setMenu(getMenuItems());
-    const stats = getTodayAnalytics();
-    setTodayRevenue(stats.summary?.revenue ?? 0);
+    setTodayRevenue(getTodayRevenue());
   }, [router]);
 
   useFocusEffect(
@@ -65,7 +63,7 @@ export default function QuickPOSScreen() {
 
   const handleAddDish = () => {
     if (!dishName.trim() || dishPrice <= 0) return;
-    addMenuItem({
+    const created = addMenuItem({
       name: dishName.trim(),
       price: dishPrice,
       cost: Math.round(dishPrice * 0.4),
@@ -73,9 +71,9 @@ export default function QuickPOSScreen() {
       emoji: dishEmoji,
       is_veg: isVeg,
     });
+    setMenu((prev) => [created, ...prev]);
     setDishName("");
     setDishPrice(50);
-    refreshData();
     setShowAddModal(false);
   };
 
@@ -99,7 +97,7 @@ export default function QuickPOSScreen() {
     );
     setCart([]);
     setShowBillModal(false);
-    refreshData();
+    setTodayRevenue(getTodayRevenue());
   };
 
   return (

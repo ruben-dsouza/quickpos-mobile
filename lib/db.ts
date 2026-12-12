@@ -1,4 +1,5 @@
 import * as SQLite from "expo-sqlite";
+import { validatePayeeName, validateUpiId } from "./upi";
 export const db = SQLite.openDatabaseSync("quickpos.db");
 
 export interface MenuItem {
@@ -45,10 +46,12 @@ export function getSettings(): RestaurantSettings {
 }
 
 export function saveSettings(s: Omit<RestaurantSettings, "is_configured">) {
+  const restaurantName = validatePayeeName(s.restaurant_name.trim() || "QuickPOS");
+  const upiId = validateUpiId(s.upi_id, { allowEmpty: true });
   initDatabase();
   db.runSync(
     "UPDATE settings SET restaurant_name = ?, upi_id = ?, gst_rate = ?, table_count = ?, is_configured = 1 WHERE id = 1",
-    [s.restaurant_name.trim() || "QuickPOS", s.upi_id.trim(), s.gst_rate, s.table_count]
+    [restaurantName, upiId, s.gst_rate, s.table_count]
   );
 }
 

@@ -1,14 +1,25 @@
 import React, { useCallback, useState } from "react";
-import { Modal, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Modal, Platform, ScrollView, StatusBar, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import QRCode from "react-native-qrcode-svg";
+import { AccessibleButton, LabeledTextInput, ScreenHeading, SelectableChip } from "../components/ui";
 import { BRAND } from "../constants/brand";
 import { addMenuItem, db, getMenuItems, getSettings, getTodayAnalytics, initDatabase, MenuItem, RestaurantSettings } from "../lib/db";
 import { buildUpiUri } from "../lib/upi";
 
 const QUICK_PRICES = [15, 20, 30, 50, 80, 100, 150, 200];
-const EMOJIS = ["☕", "🍔", "🫓", "🍜", "🍛", "🍪", "🍲", "🍹"];
+const EMOJIS = ["☕", "🍔", "🫓", "🍜", "🍛", "🍪", "🍲", "🍹"] as const;
+const EMOJI_LABELS: Record<(typeof EMOJIS)[number], string> = {
+  "☕": "Tea or Coffee",
+  "🍔": "Burger or Vada Pav",
+  "🫓": "Flatbread or Dosa",
+  "🍜": "Noodles or Rice Bowl",
+  "🍛": "Curry",
+  "🍪": "Cookie or Snack",
+  "🍲": "Soup or Pot Dish",
+  "🍹": "Cold Drink",
+};
 const DISH_PRESETS = [
   { name: "Masala Chai", price: 20, emoji: "☕", veg: 1 },
   { name: "Vada Pav", price: 20, emoji: "🍔", veg: 1 },
@@ -106,39 +117,62 @@ export default function QuickPOSScreen() {
     <View style={[styles.container, { paddingTop: Math.max(insets.top, 28) + 12 }]}>
       <View style={styles.header}>
         <View style={{ flex: 1, paddingRight: 8 }}>
-          <Text style={styles.brandTitle} numberOfLines={1}>{settings.restaurant_name}</Text>
+          <ScreenHeading style={styles.brandTitle} numberOfLines={1}>{settings.restaurant_name}</ScreenHeading>
           <Text style={styles.subText}>Offline SQLite • Today: ₹{todayRevenue.toFixed(0)}</Text>
         </View>
-        <TouchableOpacity style={styles.addBtn} onPress={() => setShowAddModal(true)}>
+        <AccessibleButton
+          style={styles.addBtn}
+          onPress={() => setShowAddModal(true)}
+          accessibilityLabel="Add to Menu"
+          accessibilityHint="Opens the form to add a new dish"
+        >
           <Text style={styles.addBtnText}>+ Add to Menu</Text>
-        </TouchableOpacity>
+        </AccessibleButton>
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tableRow}>
         {tables.map((t) => (
-          <TouchableOpacity key={t} style={[styles.tableChip, selectedTable === t && styles.tableChipActive]} onPress={() => setSelectedTable(t)}>
+          <SelectableChip
+            key={t}
+            selected={selectedTable === t}
+            accessibilityLabel={t === "Parcel" ? "Parcel order" : `Table ${t.slice(1)}`}
+            style={[styles.tableChip, selectedTable === t && styles.tableChipActive]}
+            onPress={() => setSelectedTable(t)}
+          >
             <Text style={styles.tableText}>{t}</Text>
-          </TouchableOpacity>
+          </SelectableChip>
         ))}
       </ScrollView>
 
       <ScrollView style={styles.menuArea}>
         {menu.length === 0 ? (
           <View style={styles.emptyBox}>
-            <Text style={styles.emptyTitle}>No menu items yet</Text>
+            <ScreenHeading style={styles.emptyTitle}>No menu items yet</ScreenHeading>
             <Text style={styles.emptySub}>Tap below to add your dishes and prices in seconds.</Text>
-            <TouchableOpacity style={styles.addBtnLarge} onPress={() => setShowAddModal(true)}>
+            <AccessibleButton
+              style={styles.addBtnLarge}
+              onPress={() => setShowAddModal(true)}
+              accessibilityLabel="Add to Menu"
+              accessibilityHint="Opens the form to add a new dish"
+            >
               <Text style={styles.addBtnText}>+ Add to Menu</Text>
-            </TouchableOpacity>
+            </AccessibleButton>
           </View>
         ) : (
           <View style={styles.grid}>
             {menu.map((item) => (
-              <TouchableOpacity key={item.id} style={styles.menuCard} onPress={() => addToCart(item)}>
+              <AccessibleButton
+                key={item.id}
+                accessible={true}
+                accessibilityLabel={`${item.name}, ${item.is_veg ? "Veg" : "Non-veg"}, ₹${item.price}`}
+                accessibilityHint="Adds one item to the order"
+                style={styles.menuCard}
+                onPress={() => addToCart(item)}
+              >
                 <Text style={styles.emoji}>{item.emoji}</Text>
                 <Text style={styles.itemName} numberOfLines={1}>{item.is_veg ? "🟢" : "🔴"} {item.name}</Text>
                 <Text style={styles.itemPrice}>₹{item.price}</Text>
-              </TouchableOpacity>
+              </AccessibleButton>
             ))}
           </View>
         )}
@@ -153,12 +187,22 @@ export default function QuickPOSScreen() {
             <Text style={styles.cartTotal}>₹{grandTotal.toFixed(2)}</Text>
           </View>
           <View style={styles.cartActions}>
-            <TouchableOpacity style={styles.clearBtn} onPress={() => setCart([])}>
+            <AccessibleButton
+              style={styles.clearBtn}
+              onPress={() => setCart([])}
+              accessibilityLabel="Clear cart"
+              accessibilityHint="Removes all items from the current order"
+            >
               <Text style={styles.btnText}>Clear</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.payBtn} onPress={() => setShowBillModal(true)}>
+            </AccessibleButton>
+            <AccessibleButton
+              style={styles.payBtn}
+              onPress={() => setShowBillModal(true)}
+              accessibilityLabel="Bill and UPI QR"
+              accessibilityHint="Opens the bill summary and payment options"
+            >
               <Text style={styles.btnText}>Bill & UPI QR</Text>
-            </TouchableOpacity>
+            </AccessibleButton>
           </View>
         </View>
       )}
@@ -166,39 +210,75 @@ export default function QuickPOSScreen() {
       <Modal visible={showAddModal} animationType="slide" transparent>
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Add Dish to {settings.restaurant_name}</Text>
+            <ScreenHeading style={styles.modalTitle}>Add Dish to {settings.restaurant_name}</ScreenHeading>
             <Text style={styles.label}>Quick Tap Presets:</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
               {DISH_PRESETS.map((p) => (
-                <TouchableOpacity key={p.name} style={styles.presetChip} onPress={() => { setDishName(p.name); setDishPrice(p.price); setDishEmoji(p.emoji); setIsVeg(p.veg); }}>
+                <AccessibleButton
+                  key={p.name}
+                  style={styles.presetChip}
+                  accessibilityLabel={`Preset ${p.name}, ${p.veg ? "Veg" : "Non-veg"}, ₹${p.price}`}
+                  accessibilityHint="Fills dish name, price, and icon"
+                  onPress={() => { setDishName(p.name); setDishPrice(p.price); setDishEmoji(p.emoji); setIsVeg(p.veg); }}
+                >
                   <Text style={styles.presetText}>{p.emoji} {p.name} (₹{p.price})</Text>
-                </TouchableOpacity>
+                </AccessibleButton>
               ))}
             </ScrollView>
             <Text style={styles.label}>Pick Icon:</Text>
             <View style={styles.rowWrap}>
               {EMOJIS.map((em) => (
-                <TouchableOpacity key={em} style={[styles.emojiBtn, dishEmoji === em && styles.emojiBtnActive]} onPress={() => setDishEmoji(em)}>
+                <SelectableChip
+                  key={em}
+                  selected={dishEmoji === em}
+                  accessibilityLabel={`${EMOJI_LABELS[em]} icon`}
+                  style={[styles.emojiBtn, dishEmoji === em && styles.emojiBtnActive]}
+                  onPress={() => setDishEmoji(em)}
+                >
                   <Text style={{ fontSize: 22 }}>{em}</Text>
-                </TouchableOpacity>
+                </SelectableChip>
               ))}
             </View>
-            <TextInput style={styles.input} placeholder="Dish Name (e.g., Paneer Roll)" placeholderTextColor="#64748B" value={dishName} onChangeText={setDishName} />
+            <LabeledTextInput
+              label="Dish Name"
+              labelStyle={styles.label}
+              style={[styles.input, { marginTop: 0 }]}
+              placeholder="Dish Name (e.g., Paneer Roll)"
+              placeholderTextColor="#64748B"
+              value={dishName}
+              onChangeText={setDishName}
+            />
             <Text style={styles.label}>Price: ₹{dishPrice}</Text>
             <View style={styles.rowWrap}>
               {QUICK_PRICES.map((amt) => (
-                <TouchableOpacity key={amt} style={[styles.priceChip, dishPrice === amt && styles.priceChipActive]} onPress={() => setDishPrice(amt)}>
+                <SelectableChip
+                  key={amt}
+                  selected={dishPrice === amt}
+                  accessibilityLabel={`₹${amt}`}
+                  style={[styles.priceChip, dishPrice === amt && styles.priceChipActive]}
+                  onPress={() => setDishPrice(amt)}
+                >
                   <Text style={styles.btnText}>₹{amt}</Text>
-                </TouchableOpacity>
+                </SelectableChip>
               ))}
             </View>
             <View style={styles.modalFooter}>
-              <TouchableOpacity style={styles.clearBtn} onPress={() => setShowAddModal(false)}>
+              <AccessibleButton
+                style={styles.clearBtn}
+                onPress={() => setShowAddModal(false)}
+                accessibilityLabel="Cancel"
+                accessibilityHint="Closes the add dish dialog"
+              >
                 <Text style={styles.btnText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.payBtn} onPress={handleAddDish}>
+              </AccessibleButton>
+              <AccessibleButton
+                style={styles.payBtn}
+                onPress={handleAddDish}
+                accessibilityLabel="Add to Menu List"
+                accessibilityHint="Saves the new dish to the menu"
+              >
                 <Text style={styles.btnText}>✓ Add to Menu List</Text>
-              </TouchableOpacity>
+              </AccessibleButton>
             </View>
           </View>
         </View>
@@ -207,7 +287,7 @@ export default function QuickPOSScreen() {
       <Modal visible={showBillModal} animationType="fade" transparent>
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalCard, { alignItems: "center" }]}>
-            <Text style={styles.modalTitle}>{selectedTable} • Scan to Pay ₹{grandTotal.toFixed(2)}</Text>
+            <ScreenHeading style={styles.modalTitle}>{selectedTable} • Scan to Pay ₹{grandTotal.toFixed(2)}</ScreenHeading>
             {settings.upi_id ? (
               <View style={styles.qrWrapper}>
                 <QRCode
@@ -221,17 +301,32 @@ export default function QuickPOSScreen() {
                 />
               </View>
             ) : (
-              <TouchableOpacity style={styles.noUpiBox} onPress={() => { setShowBillModal(false); router.push("/setup"); }}>
+              <AccessibleButton
+                style={styles.noUpiBox}
+                accessibilityLabel="Configure UPI ID in Setup"
+                accessibilityHint="No UPI ID configured yet. Opens Setup screen to add your UPI ID"
+                onPress={() => { setShowBillModal(false); router.push("/setup"); }}
+              >
                 <Text style={styles.noUpiText}>No UPI ID configured yet. Tap here to add your UPI ID in Setup, or settle as Cash below.</Text>
-              </TouchableOpacity>
+              </AccessibleButton>
             )}
             <View style={styles.modalFooter}>
-              <TouchableOpacity style={styles.clearBtn} onPress={() => handleSettleOrder("CASH")}>
+              <AccessibleButton
+                style={styles.clearBtn}
+                onPress={() => handleSettleOrder("CASH")}
+                accessibilityLabel="Paid Cash"
+                accessibilityHint="Records the bill as paid by cash"
+              >
                 <Text style={styles.btnText}>Paid Cash</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.payBtn} onPress={() => handleSettleOrder("UPI")}>
+              </AccessibleButton>
+              <AccessibleButton
+                style={styles.payBtn}
+                onPress={() => handleSettleOrder("UPI")}
+                accessibilityLabel="Paid UPI"
+                accessibilityHint="Records the bill as paid by UPI"
+              >
                 <Text style={styles.btnText}>Paid UPI ✓</Text>
-              </TouchableOpacity>
+              </AccessibleButton>
             </View>
           </View>
         </View>

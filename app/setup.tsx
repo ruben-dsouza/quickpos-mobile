@@ -2,6 +2,7 @@ import React, { useCallback, useState } from "react";
 import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
+import { SelectableChip } from "../components/SelectableChip";
 import { getSettings, saveSettings } from "../lib/db";
 
 const GST_OPTIONS = [0, 5, 12, 18];
@@ -73,28 +74,29 @@ export default function SetupScreen() {
           <Text style={styles.hint}>Leave blank if you only accept cash; QR bills will use this UPI ID automatically.</Text>
 
           <Text style={styles.label}>Default GST Rate (%)</Text>
-          <View style={styles.chipRow}>
-            {GST_OPTIONS.map((rate) => (
-              <TouchableOpacity
-                key={rate}
-                style={[styles.chip, gstRate === rate && styles.chipActive]}
-                onPress={() => setGstRate(rate)}
-              >
-                <Text style={styles.chipText}>{rate === 0 ? "No GST (0%)" : `${rate}%`}</Text>
-              </TouchableOpacity>
-            ))}
+          <View style={styles.chipRow} accessibilityRole="radiogroup" accessibilityLabel="Default GST Rate">
+            {GST_OPTIONS.map((rate) => {
+              const label = rate === 0 ? "No GST (0%)" : `${rate}%`;
+              return (
+                <SelectableChip
+                  key={rate}
+                  label={label}
+                  selected={gstRate === rate}
+                  onPress={() => setGstRate(rate)}
+                />
+              );
+            })}
           </View>
 
           <Text style={styles.label}>Number of Dining Tables (+ Parcel)</Text>
-          <View style={styles.chipRow}>
+          <View style={styles.chipRow} accessibilityRole="radiogroup" accessibilityLabel="Number of Dining Tables">
             {TABLE_COUNTS.map((cnt) => (
-              <TouchableOpacity
+              <SelectableChip
                 key={cnt}
-                style={[styles.chip, parsedTables === cnt && styles.chipActive]}
+                label={`${cnt} Tables`}
+                selected={parsedTables === cnt}
                 onPress={() => setTableCountInput(String(cnt))}
-              >
-                <Text style={styles.chipText}>{cnt} Tables</Text>
-              </TouchableOpacity>
+              />
             ))}
           </View>
           <TextInput
@@ -126,9 +128,6 @@ const styles = StyleSheet.create({
   hint: { color: "#94A3B8", fontSize: 11, marginTop: 4 },
   input: { backgroundColor: "#0F172A", color: "#F8FAFC", borderRadius: 10, padding: 12, fontSize: 15 },
   chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 },
-  chip: { backgroundColor: "#0F172A", paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10 },
-  chipActive: { backgroundColor: "#059669" },
-  chipText: { color: "#F8FAFC", fontWeight: "700", fontSize: 13 },
   saveBtn: { backgroundColor: "#10B981", padding: 16, borderRadius: 12, alignItems: "center" },
   saveBtnText: { color: "#052E16", fontWeight: "800", fontSize: 16 },
 });

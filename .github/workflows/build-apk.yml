@@ -6,8 +6,28 @@ on:
 jobs:
   build-android-apk:
     runs-on: ubuntu-latest
+    env:
+      ANDROID_KEYSTORE_PATH: ${{ github.workspace }}/release.keystore
     steps:
       - uses: actions/checkout@v4
+      - name: Validate Android signing secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for var in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!var:-}" ]; then
+              missing+=("$var")
+            fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing required Android signing secret(s): ${missing[*]}"
+            exit 1
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -17,19 +37,105 @@ jobs:
           java-version: "17"
       - run: npm install --legacy-peer-deps
       - run: CI=1 npx expo prebuild --platform android
+      - name: Decode release keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$ANDROID_KEYSTORE_PATH"
+          chmod 600 "$ANDROID_KEYSTORE_PATH"
+          if [ ! -s "$ANDROID_KEYSTORE_PATH" ]; then
+            echo "::error::Decoded Android release keystore is empty"
+            exit 1
+          fi
       - name: Configure arm64 R8 release build
         working-directory: android
         run: |
+          set -euo pipefail
           printf "\nandroid.enableMinifyInReleaseBuilds=true\nandroid.enableShrinkResourcesInReleaseBuilds=true\nreactNativeArchitectures=arm64-v8a\n" >> gradle.properties
           node -e '
             const fs = require("fs");
-            let g = fs.readFileSync("app/build.gradle", "utf8");
-            g = g.replace(/release\s*\{/, "release {\n            signingConfig signingConfigs.debug");
-            fs.writeFileSync("app/build.gradle", g);
+            const path = "app/build.gradle";
+            let g = fs.readFileSync(path, "utf8");
+
+            function findBlock(src, name, fromIndex = 0) {
+              const re = new RegExp(`\\b${name}\\s*\\{`, "g");
+              re.lastIndex = fromIndex;
+              const m = re.exec(src);
+              if (!m) throw new Error(`Block "${name}" not found in ${path}`);
+              const openBrace = m.index + m[0].length - 1;
+              let depth = 0;
+              for (let i = openBrace; i < src.length; i++) {
+                if (src[i] === "{") depth++;
+                else if (src[i] === "}") {
+                  depth--;
+                  if (depth === 0) return { start: m.index, openBrace, closeBrace: i };
+                }
+              }
+              throw new Error(`Unclosed block "${name}" in ${path}`);
+            }
+
+            const buildTypes = findBlock(g, "buildTypes");
+            const releaseBuildType = findBlock(g, "release", buildTypes.openBrace + 1);
+            if (releaseBuildType.closeBrace >= buildTypes.closeBrace) {
+              throw new Error(`"release" block not found inside "buildTypes" in ${path}`);
+            }
+            let releaseBody = g.slice(releaseBuildType.openBrace + 1, releaseBuildType.closeBrace);
+            if (/signingConfig(?:\s*=\s*|\s+)signingConfigs\.\w+/.test(releaseBody)) {
+              releaseBody = releaseBody.replace(
+                /signingConfig(?:\s*=\s*|\s+)signingConfigs\.\w+/g,
+                "signingConfig signingConfigs.release"
+              );
+            } else {
+              releaseBody = "\n            signingConfig signingConfigs.release" + releaseBody;
+            }
+            if (/signingConfigs\.debug/.test(releaseBody)) {
+              throw new Error(`buildTypes.release still references signingConfigs.debug in ${path}`);
+            }
+            g = g.slice(0, releaseBuildType.openBrace + 1) + releaseBody + g.slice(releaseBuildType.closeBrace);
+
+            const signingConfigs = findBlock(g, "signingConfigs");
+            const releaseSigningConfig = [
+              "",
+              "        release {",
+              "            storeFile file(System.getenv(\"ANDROID_KEYSTORE_PATH\"))",
+              "            storePassword System.getenv(\"ANDROID_KEYSTORE_PASSWORD\")",
+              "            keyAlias System.getenv(\"ANDROID_KEY_ALIAS\")",
+              "            keyPassword System.getenv(\"ANDROID_KEY_PASSWORD\")",
+              "        }"
+            ].join("\n");
+            g = g.slice(0, signingConfigs.openBrace + 1) + releaseSigningConfig + g.slice(signingConfigs.openBrace + 1);
+
+            fs.writeFileSync(path, g);
           '
       - name: Build arm64-v8a Release APK
         working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: ./gradlew assembleRelease
+      - name: Clean up release keystore
+        if: always()
+        run: rm -f "$ANDROID_KEYSTORE_PATH"
+      - name: Verify Release APK signature
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          APKSIGNER="$(command -v apksigner || true)"
+          if [ -z "$APKSIGNER" ] && [ -n "$SDK_ROOT" ] && [ -d "$SDK_ROOT/build-tools" ]; then
+            APKSIGNER="$(find "$SDK_ROOT/build-tools" -maxdepth 2 -type f -name apksigner 2>/dev/null | sort -V | tail -n 1)"
+          fi
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner not found in PATH or Android SDK build-tools"
+            exit 1
+          fi
+          CERT_OUTPUT="$("$APKSIGNER" verify --print-certs android/app/build/outputs/apk/release/app-release.apk)"
+          echo "$CERT_OUTPUT"
+          if echo "$CERT_OUTPUT" | grep -Fq "CN=Android Debug"; then
+            echo "::error::Release APK is signed with the Android Debug certificate"
+            exit 1
+          fi
       - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:

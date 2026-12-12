@@ -25,6 +25,8 @@ export function initDatabase() {
       gst_amount REAL DEFAULT 0, total REAL NOT NULL, payment_mode TEXT DEFAULT 'UPI',
       status TEXT DEFAULT 'PAID', created_at TEXT DEFAULT (datetime('now', 'localtime'))
     );
+    CREATE INDEX IF NOT EXISTS idx_orders_created_at_mode_total
+      ON orders (created_at, payment_mode, total);
     CREATE TABLE IF NOT EXISTS settings (
       id INTEGER PRIMARY KEY CHECK (id = 1),
       restaurant_name TEXT DEFAULT 'QuickPOS',
@@ -64,11 +66,20 @@ export function addMenuItem(item: Omit<MenuItem, "id">) {
 }
 
 export function getTodayAnalytics() {
-  const summary = db.getFirstSync<{ revenue: number; orders: number }>(
-    "SELECT COALESCE(SUM(total), 0) as revenue, COUNT(*) as orders FROM orders WHERE date(created_at) = date('now', 'localtime')"
+  const rows = db.getAllSync<{ payment_mode: string; total: number; orders: number }>(
+    `SELECT payment_mode, COALESCE(SUM(total), 0) as total, COUNT(*) as orders
+     FROM orders
+     WHERE created_at >= date('now', 'localtime') || ' 00:00:00'
+       AND created_at < date('now', 'localtime', '+1 day') || ' 00:00:00'
+     GROUP BY payment_mode`
   );
-  const split = db.getAllSync<{ payment_mode: string; total: number }>(
-    "SELECT payment_mode, COALESCE(SUM(total), 0) as total FROM orders WHERE date(created_at) = date('now', 'localtime') GROUP BY payment_mode"
-  );
-  return { summary, split };
+  let revenue = 0;
+  let orders = 0;
+  const split: { payment_mode: string; total: number }[] = [];
+  for (const row of rows) {
+    revenue += row.total;
+    orders += row.orders;
+    split.push({ payment_mode: row.payment_mode, total: row.total });
+  }
+  return { summary: { revenue, orders }, split };
 }

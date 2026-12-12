@@ -13,7 +13,14 @@ export interface RestaurantSettings {
   is_configured: number;
 }
 
+let dbInitialized = false;
+
+export function resetInitStateForTests() {
+  dbInitialized = false;
+}
+
 export function initDatabase() {
+  if (dbInitialized) return;
   db.execSync(`
     PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS menu_items (
@@ -36,6 +43,7 @@ export function initDatabase() {
     INSERT OR IGNORE INTO settings (id, restaurant_name, upi_id, gst_rate, table_count, is_configured)
     VALUES (1, 'QuickPOS', '', 5, 6, 0);
   `);
+  dbInitialized = true;
 }
 
 export function getSettings(): RestaurantSettings {
@@ -53,17 +61,29 @@ export function saveSettings(s: Omit<RestaurantSettings, "is_configured">) {
 }
 
 export function getMenuItems(): MenuItem[] {
+  initDatabase();
   return db.getAllSync<MenuItem>("SELECT * FROM menu_items ORDER BY id DESC");
 }
 
-export function addMenuItem(item: Omit<MenuItem, "id">) {
-  db.runSync(
+export function addMenuItem(item: Omit<MenuItem, "id">): MenuItem {
+  initDatabase();
+  const result = db.runSync(
     "INSERT INTO menu_items (name, price, cost, category, emoji, is_veg) VALUES (?, ?, ?, ?, ?, ?)",
     [item.name, item.price, item.cost, item.category, item.emoji, item.is_veg]
   );
+  return { id: Number(result.lastInsertRowId), ...item };
+}
+
+export function getTodayRevenue(): number {
+  initDatabase();
+  const row = db.getFirstSync<{ revenue: number }>(
+    "SELECT COALESCE(SUM(total), 0) as revenue FROM orders WHERE date(created_at) = date('now', 'localtime')"
+  );
+  return row?.revenue ?? 0;
 }
 
 export function getTodayAnalytics() {
+  initDatabase();
   const summary = db.getFirstSync<{ revenue: number; orders: number }>(
     "SELECT COALESCE(SUM(total), 0) as revenue, COUNT(*) as orders FROM orders WHERE date(created_at) = date('now', 'localtime')"
   );

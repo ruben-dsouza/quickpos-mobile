@@ -1,4 +1,5 @@
 import * as SQLite from "expo-sqlite";
+import { requireAdminSession } from "./adminSession";
 export const db = SQLite.openDatabaseSync("quickpos.db");
 
 export interface MenuItem {
@@ -44,12 +45,37 @@ export function getSettings(): RestaurantSettings {
   return row ?? { restaurant_name: "QuickPOS", upi_id: "", gst_rate: 5, table_count: 6, is_configured: 0 };
 }
 
-export function saveSettings(s: Omit<RestaurantSettings, "is_configured">) {
+export interface OrderRecord {
+  id: number;
+  table_label: string;
+  subtotal: number;
+  gst_amount: number;
+  total: number;
+  payment_mode: string;
+  created_at: string;
+}
+
+export function saveSettings(
+  s: Omit<RestaurantSettings, "is_configured">,
+  adminSessionToken?: string | null
+) {
   initDatabase();
+  const current = db.getFirstSync<{ is_configured: number }>(
+    "SELECT is_configured FROM settings WHERE id = 1"
+  );
+  if (current?.is_configured === 1) {
+    requireAdminSession(adminSessionToken);
+  }
   db.runSync(
     "UPDATE settings SET restaurant_name = ?, upi_id = ?, gst_rate = ?, table_count = ?, is_configured = 1 WHERE id = 1",
     [s.restaurant_name.trim() || "QuickPOS", s.upi_id.trim(), s.gst_rate, s.table_count]
   );
+}
+
+export function getOrdersForExport(adminSessionToken?: string | null): OrderRecord[] {
+  initDatabase();
+  requireAdminSession(adminSessionToken);
+  return db.getAllSync<OrderRecord>("SELECT * FROM orders ORDER BY id DESC");
 }
 
 export function getMenuItems(): MenuItem[] {

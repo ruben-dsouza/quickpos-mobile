@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from "react";
-import { Modal, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { AccessibilityInfo, Modal, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import QRCode from "react-native-qrcode-svg";
@@ -80,11 +80,23 @@ export default function QuickPOSScreen() {
   };
 
   const addToCart = (item: MenuItem) => {
+    const existing = cart.find((c) => c.item.id === item.id);
+    const nextCart = existing
+      ? cart.map((c) => (c.item.id === item.id ? { ...c, qty: c.qty + 1 } : c))
+      : [...cart, { item, qty: 1 }];
+    const nextSubtotal = nextCart.reduce((sum, c) => sum + c.item.price * c.qty, 0);
+    const nextGst = Math.round(nextSubtotal * (settings.gst_rate / 100) * 100) / 100;
+    const nextGrandTotal = nextSubtotal + nextGst;
+    const nextItemCount = nextCart.reduce((sum, c) => sum + c.qty, 0);
+
     setCart((prev) => {
-      const existing = prev.find((c) => c.item.id === item.id);
-      if (existing) return prev.map((c) => (c.item.id === item.id ? { ...c, qty: c.qty + 1 } : c));
+      const existingInPrev = prev.find((c) => c.item.id === item.id);
+      if (existingInPrev) return prev.map((c) => (c.item.id === item.id ? { ...c, qty: c.qty + 1 } : c));
       return [...prev, { item, qty: 1 }];
     });
+    AccessibilityInfo.announceForAccessibility(
+      `Added ${item.name} to ${selectedTable}. ${nextItemCount} ${nextItemCount === 1 ? "item" : "items"} in cart, total ₹${nextGrandTotal.toFixed(2)}.`
+    );
   };
 
   const subtotal = cart.reduce((sum, c) => sum + c.item.price * c.qty, 0);
@@ -100,13 +112,16 @@ export default function QuickPOSScreen() {
     setCart([]);
     setShowBillModal(false);
     refreshData();
+    AccessibilityInfo.announceForAccessibility(
+      `Order settled for ${selectedTable}. ₹${grandTotal.toFixed(2)} paid via ${mode}.`
+    );
   };
 
   return (
     <View style={[styles.container, { paddingTop: Math.max(insets.top, 28) + 12 }]}>
       <View style={styles.header}>
-        <View style={{ flex: 1, paddingRight: 8 }}>
-          <Text style={styles.brandTitle} numberOfLines={1}>{settings.restaurant_name}</Text>
+        <View style={styles.headerInfo}>
+          <Text style={styles.brandTitle}>{settings.restaurant_name}</Text>
           <Text style={styles.subText}>Offline SQLite • Today: ₹{todayRevenue.toFixed(0)}</Text>
         </View>
         <TouchableOpacity style={styles.addBtn} onPress={() => setShowAddModal(true)}>
@@ -136,7 +151,7 @@ export default function QuickPOSScreen() {
             {menu.map((item) => (
               <TouchableOpacity key={item.id} style={styles.menuCard} onPress={() => addToCart(item)}>
                 <Text style={styles.emoji}>{item.emoji}</Text>
-                <Text style={styles.itemName} numberOfLines={1}>{item.is_veg ? "🟢" : "🔴"} {item.name}</Text>
+                <Text style={styles.itemName}>{item.is_veg ? "🟢" : "🔴"} {item.name}</Text>
                 <Text style={styles.itemPrice}>₹{item.price}</Text>
               </TouchableOpacity>
             ))}
@@ -146,14 +161,20 @@ export default function QuickPOSScreen() {
 
       {cart.length > 0 && (
         <View style={styles.cartBar}>
-          <View>
+          <View style={styles.cartSummary} accessibilityLiveRegion="polite">
             <Text style={styles.cartLabel}>
               {selectedTable} • {cart.reduce((s, c) => s + c.qty, 0)} items {settings.gst_rate > 0 ? `(incl. ${settings.gst_rate}% GST)` : "(No GST)"}
             </Text>
             <Text style={styles.cartTotal}>₹{grandTotal.toFixed(2)}</Text>
           </View>
           <View style={styles.cartActions}>
-            <TouchableOpacity style={styles.clearBtn} onPress={() => setCart([])}>
+            <TouchableOpacity
+              style={styles.clearBtn}
+              onPress={() => {
+                setCart([]);
+                AccessibilityInfo.announceForAccessibility(`Cart cleared for ${selectedTable}.`);
+              }}
+            >
               <Text style={styles.btnText}>Clear</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.payBtn} onPress={() => setShowBillModal(true)}>
@@ -242,13 +263,14 @@ export default function QuickPOSScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#0B1120", paddingHorizontal: 16, paddingBottom: 12, paddingTop: Platform.OS === "android" ? (StatusBar.currentHeight ?? 24) + 10 : 16 },
-  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 14 },
+  header: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", rowGap: 10, columnGap: 8, marginBottom: 14 },
+  headerInfo: { flex: 1, minWidth: 160, paddingRight: 8 },
   brandTitle: { color: "#F8FAFC", fontSize: 22, fontWeight: "800" },
   subText: { color: "#10B981", fontSize: 12, marginTop: 2 },
   addBtn: { backgroundColor: "#10B981", paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10 },
   addBtnLarge: { backgroundColor: "#10B981", paddingHorizontal: 22, paddingVertical: 14, borderRadius: 12, marginTop: 14 },
   addBtnText: { color: "#052E16", fontWeight: "800", fontSize: 15 },
-  tableRow: { maxHeight: 48, marginBottom: 14 },
+  tableRow: { flexGrow: 0, flexShrink: 0, marginBottom: 14 },
   tableChip: { backgroundColor: "#1E293B", paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, marginRight: 8 },
   tableChipActive: { backgroundColor: "#059669" },
   tableText: { color: "#F8FAFC", fontWeight: "700" },
@@ -261,10 +283,11 @@ const styles = StyleSheet.create({
   emoji: { fontSize: 28, marginBottom: 6 },
   itemName: { color: "#F8FAFC", fontSize: 15, fontWeight: "700" },
   itemPrice: { color: "#34D399", fontSize: 18, fontWeight: "800", marginTop: 4 },
-  cartBar: { backgroundColor: "#1E293B", padding: 14, borderRadius: 14, flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  cartBar: { backgroundColor: "#1E293B", padding: 14, borderRadius: 14, flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", rowGap: 10, columnGap: 10 },
+  cartSummary: { flexShrink: 1 },
   cartLabel: { color: "#94A3B8", fontSize: 12 },
   cartTotal: { color: "#F8FAFC", fontSize: 20, fontWeight: "800" },
-  cartActions: { flexDirection: "row", gap: 8 },
+  cartActions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   clearBtn: { backgroundColor: "#334155", paddingHorizontal: 14, paddingVertical: 12, borderRadius: 10 },
   payBtn: { backgroundColor: "#10B981", paddingHorizontal: 16, paddingVertical: 12, borderRadius: 10 },
   btnText: { color: "#F8FAFC", fontWeight: "700" },

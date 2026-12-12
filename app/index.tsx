@@ -8,7 +8,16 @@ import { addMenuItem, db, getMenuItems, getSettings, getTodayAnalytics, initData
 import { buildUpiUri } from "../lib/upi";
 
 const QUICK_PRICES = [15, 20, 30, 50, 80, 100, 150, 200];
-const EMOJIS = ["☕", "🍔", "🫓", "🍜", "🍛", "🍪", "🍲", "🍹"];
+const EMOJIS = [
+  { emoji: "☕", label: "Hot beverage" },
+  { emoji: "🍔", label: "Burger or snack" },
+  { emoji: "🫓", label: "Flatbread or dosa" },
+  { emoji: "🍜", label: "Noodles or bowl" },
+  { emoji: "🍛", label: "Curry rice" },
+  { emoji: "🍪", label: "Cookie or dessert" },
+  { emoji: "🍲", label: "Pot of stew" },
+  { emoji: "🍹", label: "Cold drink" },
+];
 const DISH_PRESETS = [
   { name: "Masala Chai", price: 20, emoji: "☕", veg: 1 },
   { name: "Vada Pav", price: 20, emoji: "🍔", veg: 1 },
@@ -115,11 +124,21 @@ export default function QuickPOSScreen() {
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tableRow}>
-        {tables.map((t) => (
-          <TouchableOpacity key={t} style={[styles.tableChip, selectedTable === t && styles.tableChipActive]} onPress={() => setSelectedTable(t)}>
-            <Text style={styles.tableText}>{t}</Text>
-          </TouchableOpacity>
-        ))}
+        {tables.map((t) => {
+          const selected = selectedTable === t;
+          return (
+            <TouchableOpacity
+              key={t}
+              style={[styles.tableChip, selected && styles.tableChipActive]}
+              onPress={() => setSelectedTable(t)}
+              accessibilityRole="radio"
+              accessibilityState={{ selected }}
+              accessibilityLabel={t}
+            >
+              <Text style={styles.tableText}>{selected ? `✓ ${t}` : t}</Text>
+            </TouchableOpacity>
+          );
+        })}
       </ScrollView>
 
       <ScrollView style={styles.menuArea}>
@@ -133,13 +152,31 @@ export default function QuickPOSScreen() {
           </View>
         ) : (
           <View style={styles.grid}>
-            {menu.map((item) => (
-              <TouchableOpacity key={item.id} style={styles.menuCard} onPress={() => addToCart(item)}>
-                <Text style={styles.emoji}>{item.emoji}</Text>
-                <Text style={styles.itemName} numberOfLines={1}>{item.is_veg ? "🟢" : "🔴"} {item.name}</Text>
-                <Text style={styles.itemPrice}>₹{item.price}</Text>
-              </TouchableOpacity>
-            ))}
+            {menu.map((item) => {
+              const dietLabel = item.is_veg ? "Veg" : "Non-Veg";
+              return (
+                <TouchableOpacity
+                  key={item.id}
+                  style={styles.menuCard}
+                  onPress={() => addToCart(item)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${item.name}, ${dietLabel}, ₹${item.price}`}
+                >
+                  <View style={styles.menuCardHeader}>
+                    <Text style={styles.emoji} importantForAccessibility="no" accessibilityElementsHidden>
+                      {item.emoji}
+                    </Text>
+                    <View style={[styles.dietBadge, item.is_veg ? styles.vegBadge : styles.nonVegBadge]}>
+                      <Text style={[styles.dietBadgeText, item.is_veg ? styles.vegBadgeText : styles.nonVegBadgeText]}>
+                        {dietLabel}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text style={styles.itemName} numberOfLines={1}>{item.name}</Text>
+                  <Text style={styles.itemPrice}>₹{item.price}</Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
         )}
       </ScrollView>
@@ -177,20 +214,42 @@ export default function QuickPOSScreen() {
             </ScrollView>
             <Text style={styles.label}>Pick Icon:</Text>
             <View style={styles.rowWrap}>
-              {EMOJIS.map((em) => (
-                <TouchableOpacity key={em} style={[styles.emojiBtn, dishEmoji === em && styles.emojiBtnActive]} onPress={() => setDishEmoji(em)}>
-                  <Text style={{ fontSize: 22 }}>{em}</Text>
-                </TouchableOpacity>
-              ))}
+              {EMOJIS.map(({ emoji, label }) => {
+                const selected = dishEmoji === emoji;
+                return (
+                  <TouchableOpacity
+                    key={emoji}
+                    style={[styles.emojiBtn, selected && styles.emojiBtnActive]}
+                    onPress={() => setDishEmoji(emoji)}
+                    accessibilityRole="radio"
+                    accessibilityLabel={label}
+                    accessibilityState={{ selected }}
+                  >
+                    <Text style={{ fontSize: 22 }} importantForAccessibility="no" accessibilityElementsHidden>
+                      {emoji}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
             <TextInput style={styles.input} placeholder="Dish Name (e.g., Paneer Roll)" placeholderTextColor="#64748B" value={dishName} onChangeText={setDishName} />
             <Text style={styles.label}>Price: ₹{dishPrice}</Text>
             <View style={styles.rowWrap}>
-              {QUICK_PRICES.map((amt) => (
-                <TouchableOpacity key={amt} style={[styles.priceChip, dishPrice === amt && styles.priceChipActive]} onPress={() => setDishPrice(amt)}>
-                  <Text style={styles.btnText}>₹{amt}</Text>
-                </TouchableOpacity>
-              ))}
+              {QUICK_PRICES.map((amt) => {
+                const selected = dishPrice === amt;
+                return (
+                  <TouchableOpacity
+                    key={amt}
+                    style={[styles.priceChip, selected && styles.priceChipActive]}
+                    onPress={() => setDishPrice(amt)}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected }}
+                    accessibilityLabel={`₹${amt}`}
+                  >
+                    <Text style={styles.btnText}>{selected ? `✓ ₹${amt}` : `₹${amt}`}</Text>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
             <View style={styles.modalFooter}>
               <TouchableOpacity style={styles.clearBtn} onPress={() => setShowAddModal(false)}>
@@ -209,17 +268,27 @@ export default function QuickPOSScreen() {
           <View style={[styles.modalCard, { alignItems: "center" }]}>
             <Text style={styles.modalTitle}>{selectedTable} • Scan to Pay ₹{grandTotal.toFixed(2)}</Text>
             {settings.upi_id ? (
-              <View style={styles.qrWrapper}>
-                <QRCode
-                  value={buildUpiUri({
-                    upiId: settings.upi_id,
-                    payeeName: settings.restaurant_name,
-                    amount: grandTotal,
-                    billNote: `${BRAND.defaultUpiNotePrefix} ${selectedTable}`,
-                  })}
-                  size={180}
-                />
-              </View>
+              <>
+                <View
+                  style={styles.qrWrapper}
+                  accessible={true}
+                  accessibilityRole="image"
+                  accessibilityLabel={`UPI payment QR code for ${settings.restaurant_name}, UPI ID ${settings.upi_id}, ${selectedTable}, total ₹${grandTotal.toFixed(2)}`}
+                >
+                  <QRCode
+                    value={buildUpiUri({
+                      upiId: settings.upi_id,
+                      payeeName: settings.restaurant_name,
+                      amount: grandTotal,
+                      billNote: `${BRAND.defaultUpiNotePrefix} ${selectedTable}`,
+                    })}
+                    size={180}
+                  />
+                </View>
+                <Text style={styles.upiDetailsText}>
+                  UPI ID: {settings.upi_id} • Total: ₹{grandTotal.toFixed(2)}
+                </Text>
+              </>
             ) : (
               <TouchableOpacity style={styles.noUpiBox} onPress={() => { setShowBillModal(false); router.push("/setup"); }}>
                 <Text style={styles.noUpiText}>No UPI ID configured yet. Tap here to add your UPI ID in Setup, or settle as Cash below.</Text>
@@ -249,8 +318,8 @@ const styles = StyleSheet.create({
   addBtnLarge: { backgroundColor: "#10B981", paddingHorizontal: 22, paddingVertical: 14, borderRadius: 12, marginTop: 14 },
   addBtnText: { color: "#052E16", fontWeight: "800", fontSize: 15 },
   tableRow: { maxHeight: 48, marginBottom: 14 },
-  tableChip: { backgroundColor: "#1E293B", paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, marginRight: 8 },
-  tableChipActive: { backgroundColor: "#059669" },
+  tableChip: { backgroundColor: "#1E293B", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, marginRight: 8, borderWidth: 2, borderColor: "transparent" },
+  tableChipActive: { backgroundColor: "#059669", borderWidth: 2, borderColor: "#F8FAFC" },
   tableText: { color: "#F8FAFC", fontWeight: "700" },
   menuArea: { flex: 1 },
   emptyBox: { borderWidth: 1, borderStyle: "dashed", borderColor: "#334155", borderRadius: 16, padding: 32, alignItems: "center", marginTop: 24 },
@@ -258,7 +327,14 @@ const styles = StyleSheet.create({
   emptySub: { color: "#94A3B8", textAlign: "center", marginTop: 6 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   menuCard: { width: "48%", backgroundColor: "#1E293B", padding: 14, borderRadius: 14 },
-  emoji: { fontSize: 28, marginBottom: 6 },
+  menuCardHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 6 },
+  emoji: { fontSize: 28 },
+  dietBadge: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, borderWidth: 1.5 },
+  vegBadge: { backgroundColor: "#052E16", borderColor: "#10B981", borderStyle: "solid" },
+  nonVegBadge: { backgroundColor: "#450A0A", borderColor: "#F87171", borderStyle: "dashed" },
+  dietBadgeText: { fontSize: 11, fontWeight: "700" },
+  vegBadgeText: { color: "#6EE7B7" },
+  nonVegBadgeText: { color: "#FCA5A5" },
   itemName: { color: "#F8FAFC", fontSize: 15, fontWeight: "700" },
   itemPrice: { color: "#34D399", fontSize: 18, fontWeight: "800", marginTop: 4 },
   cartBar: { backgroundColor: "#1E293B", padding: 14, borderRadius: 14, flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
@@ -275,13 +351,14 @@ const styles = StyleSheet.create({
   presetChip: { backgroundColor: "#0F172A", paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, marginRight: 8 },
   presetText: { color: "#34D399", fontWeight: "600", fontSize: 13 },
   rowWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  emojiBtn: { backgroundColor: "#0F172A", padding: 8, borderRadius: 8 },
+  emojiBtn: { backgroundColor: "#0F172A", padding: 8, borderRadius: 8, borderWidth: 2, borderColor: "transparent" },
   emojiBtnActive: { borderWidth: 2, borderColor: "#10B981" },
   input: { backgroundColor: "#0F172A", color: "#F8FAFC", borderRadius: 10, padding: 12, fontSize: 16, marginTop: 12 },
-  priceChip: { backgroundColor: "#0F172A", paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 },
-  priceChipActive: { backgroundColor: "#059669" },
+  priceChip: { backgroundColor: "#0F172A", paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, borderWidth: 2, borderColor: "transparent" },
+  priceChipActive: { backgroundColor: "#059669", borderWidth: 2, borderColor: "#F8FAFC" },
   modalFooter: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 18 },
-  qrWrapper: { backgroundColor: "#FFFFFF", padding: 14, borderRadius: 12, marginVertical: 12 },
+  qrWrapper: { backgroundColor: "#FFFFFF", padding: 14, borderRadius: 12, marginTop: 12, marginBottom: 8 },
+  upiDetailsText: { color: "#CBD5E1", fontSize: 13, fontWeight: "600", textAlign: "center", marginBottom: 4 },
   noUpiBox: { backgroundColor: "#0F172A", borderWidth: 1, borderColor: "#F59E0B", borderRadius: 12, padding: 14, marginVertical: 12 },
   noUpiText: { color: "#FBBF24", fontSize: 13, textAlign: "center", lineHeight: 19 },
 });

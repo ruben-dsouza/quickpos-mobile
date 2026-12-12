@@ -1,9 +1,10 @@
 import React, { useCallback, useState } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect } from "expo-router";
-import * as FileSystem from "expo-file-system";
+import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
+import { AccessibleButton, ScreenHeading } from "../components/ui";
 import { db, getTodayAnalytics } from "../lib/db";
 
 export default function AnalyticsScreen() {
@@ -34,7 +35,7 @@ export default function AnalyticsScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: Math.max(insets.top, 28) + 12 }]}>
-      <Text style={styles.title}>Local SQLite Analytics</Text>
+      <ScreenHeading style={styles.title}>Local SQLite Analytics</ScreenHeading>
       <Text style={styles.subtitle}>100% Offline • Zero Cloud Latency</Text>
       <View style={styles.card}>
         <Text style={styles.cardLabel}>Today's Total Sales</Text>
@@ -51,9 +52,14 @@ export default function AnalyticsScreen() {
           <Text style={[styles.midValue, { color: "#FBBF24" }]}>₹{cashTotal.toFixed(2)}</Text>
         </View>
       </View>
-      <TouchableOpacity style={styles.exportBtn} onPress={exportCsv}>
+      <AccessibleButton
+        style={styles.exportBtn}
+        onPress={exportCsv}
+        accessibilityLabel="Export Sales CSV"
+        accessibilityHint="Exports order history to a CSV file"
+      >
         <Text style={styles.exportText}>Export Sales CSV</Text>
-      </TouchableOpacity>
+      </AccessibleButton>
     </View>
   );
 }

@@ -4,7 +4,7 @@
   "description": "",
   "main": "expo-router/entry",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node scripts/run-tests.js"
   },
   "keywords": [],
   "author": "",
@@ -12,6 +12,7 @@
   "type": "commonjs",
   "devDependencies": {
     "@types/react": "^19.3.3",
+    "react-test-renderer": "^19.3.0",
     "typescript": "^7.0.2"
   },
   "dependencies": {

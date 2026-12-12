@@ -34,7 +34,7 @@ export default function AnalyticsScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: Math.max(insets.top, 28) + 12 }]}>
-      <Text style={styles.title}>Local SQLite Analytics</Text>
+      <Text style={styles.title} accessibilityRole="header">Local SQLite Analytics</Text>
       <Text style={styles.subtitle}>100% Offline • Zero Cloud Latency</Text>
       <View style={styles.card}>
         <Text style={styles.cardLabel}>Today's Total Sales</Text>
@@ -51,7 +51,12 @@ export default function AnalyticsScreen() {
           <Text style={[styles.midValue, { color: "#FBBF24" }]}>₹{cashTotal.toFixed(2)}</Text>
         </View>
       </View>
-      <TouchableOpacity style={styles.exportBtn} onPress={exportCsv}>
+      <TouchableOpacity
+        style={styles.exportBtn}
+        onPress={exportCsv}
+        accessibilityRole="button"
+        accessibilityLabel="Export Sales CSV"
+      >
         <Text style={styles.exportText}>Export Sales CSV</Text>
       </TouchableOpacity>
     </View>

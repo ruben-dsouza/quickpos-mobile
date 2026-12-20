@@ -74,28 +74,42 @@ export default function SetupScreen() {
 
           <Text style={styles.label}>Default GST Rate (%)</Text>
           <View style={styles.chipRow}>
-            {GST_OPTIONS.map((rate) => (
-              <TouchableOpacity
-                key={rate}
-                style={[styles.chip, gstRate === rate && styles.chipActive]}
-                onPress={() => setGstRate(rate)}
-              >
-                <Text style={styles.chipText}>{rate === 0 ? "No GST (0%)" : `${rate}%`}</Text>
-              </TouchableOpacity>
-            ))}
+            {GST_OPTIONS.map((rate) => {
+              const selected = gstRate === rate;
+              const label = rate === 0 ? "No GST (0%)" : `${rate}%`;
+              return (
+                <TouchableOpacity
+                  key={rate}
+                  style={[styles.chip, selected && styles.chipActive]}
+                  onPress={() => setGstRate(rate)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={label}
+                >
+                  <Text style={styles.chipText}>{selected ? `✓ ${label}` : label}</Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
 
           <Text style={styles.label}>Number of Dining Tables (+ Parcel)</Text>
           <View style={styles.chipRow}>
-            {TABLE_COUNTS.map((cnt) => (
-              <TouchableOpacity
-                key={cnt}
-                style={[styles.chip, parsedTables === cnt && styles.chipActive]}
-                onPress={() => setTableCountInput(String(cnt))}
-              >
-                <Text style={styles.chipText}>{cnt} Tables</Text>
-              </TouchableOpacity>
-            ))}
+            {TABLE_COUNTS.map((cnt) => {
+              const selected = parsedTables === cnt;
+              const label = `${cnt} Tables`;
+              return (
+                <TouchableOpacity
+                  key={cnt}
+                  style={[styles.chip, selected && styles.chipActive]}
+                  onPress={() => setTableCountInput(String(cnt))}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={label}
+                >
+                  <Text style={styles.chipText}>{selected ? `✓ ${label}` : label}</Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
           <TextInput
             style={[styles.input, { marginTop: 10 }]}
@@ -126,8 +140,8 @@ const styles = StyleSheet.create({
   hint: { color: "#94A3B8", fontSize: 11, marginTop: 4 },
   input: { backgroundColor: "#0F172A", color: "#F8FAFC", borderRadius: 10, padding: 12, fontSize: 15 },
   chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 },
-  chip: { backgroundColor: "#0F172A", paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10 },
-  chipActive: { backgroundColor: "#059669" },
+  chip: { backgroundColor: "#0F172A", paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, borderWidth: 2, borderColor: "transparent" },
+  chipActive: { backgroundColor: "#059669", borderWidth: 2, borderColor: "#F8FAFC" },
   chipText: { color: "#F8FAFC", fontWeight: "700", fontSize: 13 },
   saveBtn: { backgroundColor: "#10B981", padding: 16, borderRadius: 12, alignItems: "center" },
   saveBtnText: { color: "#052E16", fontWeight: "800", fontSize: 16 },

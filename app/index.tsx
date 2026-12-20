@@ -22,7 +22,16 @@ import {
 import { buildUpiUri, isValidUpiId } from "../lib/upi";
 
 const QUICK_PRICES = [15, 20, 30, 50, 80, 100, 150, 200];
-const EMOJIS = ["☕", "🍔", "🫓", "🍜", "🍛", "🍪", "🍲", "🍹"];
+const EMOJIS = [
+  { emoji: "☕", label: "Hot beverage" },
+  { emoji: "🍔", label: "Burger or snack" },
+  { emoji: "🫓", label: "Flatbread or dosa" },
+  { emoji: "🍜", label: "Noodles or bowl" },
+  { emoji: "🍛", label: "Curry rice" },
+  { emoji: "🍪", label: "Cookie or dessert" },
+  { emoji: "🍲", label: "Pot of stew" },
+  { emoji: "🍹", label: "Cold drink" },
+];
 const CATEGORIES = ["Menu", "Starters", "Mains", "Beverages", "Desserts"];
 const DISH_PRESETS = [
   { name: "Masala Chai", price: 20, emoji: "☕", veg: 1, category: "Beverages" },
@@ -258,19 +267,22 @@ export default function QuickPOSScreen() {
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tableRow}>
         {tables.map((t) => {
           const tableQty = (cartsByTable[t] ?? []).reduce((s, c) => s + c.qty, 0);
-          const isSelected = selectedTable === t;
+          const selected = selectedTable === t;
           return (
             <TouchableOpacity
               key={t}
               style={[
                 styles.tableChip,
-                tableQty > 0 && !isSelected && styles.tableChipOccupied,
-                isSelected && styles.tableChipActive,
+                tableQty > 0 && !selected && styles.tableChipOccupied,
+                selected && styles.tableChipActive,
               ]}
               onPress={() => setSelectedTable(t)}
+              accessibilityRole="radio"
+              accessibilityState={{ selected }}
+              accessibilityLabel={tableQty > 0 ? `${t}, ${tableQty} ${tableQty === 1 ? "item" : "items"}` : t}
             >
               <Text style={styles.tableText}>
-                {t}{tableQty > 0 ? ` (${tableQty})` : ""}
+                {selected ? `✓ ${t}` : t}{tableQty > 0 ? ` (${tableQty})` : ""}
               </Text>
             </TouchableOpacity>
           );
@@ -294,8 +306,13 @@ export default function QuickPOSScreen() {
                   key={cat}
                   style={[styles.catChip, active && styles.catChipActive]}
                   onPress={() => setSelectedCategory(cat)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: active }}
+                  accessibilityLabel={cat}
                 >
-                  <Text style={[styles.catText, active && styles.catTextActive]}>{cat}</Text>
+                  <Text style={[styles.catText, active && styles.catTextActive]}>
+                    {active ? `✓ ${cat}` : cat}
+                  </Text>
                 </TouchableOpacity>
               );
             })}
@@ -320,6 +337,7 @@ export default function QuickPOSScreen() {
         ) : (
           <View style={styles.grid}>
             {filteredMenu.map((item) => {
+              const dietLabel = item.is_veg ? "Veg" : "Non-Veg";
               const inCartQty = activeCart.find((c) => c.item.id === item.id)?.qty ?? 0;
               return (
                 <TouchableOpacity
@@ -328,16 +346,31 @@ export default function QuickPOSScreen() {
                   onPress={() => addToCart(item)}
                   onLongPress={() => openEditModal(item)}
                   delayLongPress={320}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    inCartQty > 0
+                      ? `${item.name}, ${dietLabel}, ₹${item.price}, ${inCartQty} in cart`
+                      : `${item.name}, ${dietLabel}, ₹${item.price}`
+                  }
                 >
-                  <View style={styles.cardTopRow}>
-                    <Text style={styles.emoji}>{item.emoji}</Text>
-                    {inCartQty > 0 && (
-                      <View style={styles.qtyBadge}>
-                        <Text style={styles.qtyBadgeText}>{inCartQty}</Text>
+                  <View style={styles.menuCardHeader}>
+                    <Text style={styles.emoji} importantForAccessibility="no" accessibilityElementsHidden>
+                      {item.emoji}
+                    </Text>
+                    <View style={styles.cardHeaderBadges}>
+                      <View style={[styles.dietBadge, item.is_veg ? styles.vegBadge : styles.nonVegBadge]}>
+                        <Text style={[styles.dietBadgeText, item.is_veg ? styles.vegBadgeText : styles.nonVegBadgeText]}>
+                          {dietLabel}
+                        </Text>
                       </View>
-                    )}
+                      {inCartQty > 0 && (
+                        <View style={styles.qtyBadge}>
+                          <Text style={styles.qtyBadgeText}>{inCartQty}</Text>
+                        </View>
+                      )}
+                    </View>
                   </View>
-                  <Text style={styles.itemName} numberOfLines={1}>{item.is_veg ? "🟢" : "🔴"} {item.name}</Text>
+                  <Text style={styles.itemName} numberOfLines={1}>{item.name}</Text>
                   <View style={styles.priceCatRow}>
                     <Text style={styles.itemPrice}>₹{item.price}</Text>
                     <Text style={styles.itemCatHint}>{item.category}</Text>
@@ -402,27 +435,61 @@ export default function QuickPOSScreen() {
               )}
               <Text style={styles.label}>Pick Icon:</Text>
               <View style={styles.rowWrap}>
-                {EMOJIS.map((em) => (
-                  <TouchableOpacity key={em} style={[styles.emojiBtn, dishEmoji === em && styles.emojiBtnActive]} onPress={() => setDishEmoji(em)}>
-                    <Text style={{ fontSize: 22 }}>{em}</Text>
-                  </TouchableOpacity>
-                ))}
+                {EMOJIS.map(({ emoji, label }) => {
+                  const selected = dishEmoji === emoji;
+                  return (
+                    <TouchableOpacity
+                      key={emoji}
+                      style={[styles.emojiBtn, selected && styles.emojiBtnActive]}
+                      onPress={() => setDishEmoji(emoji)}
+                      accessibilityRole="radio"
+                      accessibilityLabel={label}
+                      accessibilityState={{ selected }}
+                    >
+                      <Text style={{ fontSize: 22 }} importantForAccessibility="no" accessibilityElementsHidden>
+                        {emoji}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
               <Text style={styles.label}>Category:</Text>
               <View style={styles.rowWrap}>
-                {CATEGORIES.map((cat) => (
-                  <TouchableOpacity key={cat} style={[styles.priceChip, dishCategory === cat && styles.priceChipActive]} onPress={() => setDishCategory(cat)}>
-                    <Text style={styles.btnText}>{cat}</Text>
-                  </TouchableOpacity>
-                ))}
+                {CATEGORIES.map((cat) => {
+                  const selected = dishCategory === cat;
+                  return (
+                    <TouchableOpacity
+                      key={cat}
+                      style={[styles.priceChip, selected && styles.priceChipActive]}
+                      onPress={() => setDishCategory(cat)}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected }}
+                      accessibilityLabel={cat}
+                    >
+                      <Text style={styles.btnText}>{selected ? `✓ ${cat}` : cat}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
               <Text style={styles.label}>Type:</Text>
               <View style={styles.rowWrap}>
-                <TouchableOpacity style={[styles.priceChip, isVeg === 1 && styles.priceChipActive]} onPress={() => setIsVeg(1)}>
-                  <Text style={styles.btnText}>🟢 Veg</Text>
+                <TouchableOpacity
+                  style={[styles.priceChip, isVeg === 1 && styles.priceChipActive]}
+                  onPress={() => setIsVeg(1)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: isVeg === 1 }}
+                  accessibilityLabel="Veg"
+                >
+                  <Text style={styles.btnText}>{isVeg === 1 ? "✓ Veg" : "Veg"}</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={[styles.priceChip, isVeg === 0 && styles.priceChipActive]} onPress={() => setIsVeg(0)}>
-                  <Text style={styles.btnText}>🔴 Non-Veg</Text>
+                <TouchableOpacity
+                  style={[styles.priceChip, isVeg === 0 && styles.priceChipActive]}
+                  onPress={() => setIsVeg(0)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: isVeg === 0 }}
+                  accessibilityLabel="Non-Veg"
+                >
+                  <Text style={styles.btnText}>{isVeg === 0 ? "✓ Non-Veg" : "Non-Veg"}</Text>
                 </TouchableOpacity>
               </View>
               <TextInput
@@ -442,15 +509,21 @@ export default function QuickPOSScreen() {
                 onChangeText={setDishPrice}
               />
               <View style={[styles.rowWrap, { marginTop: 8 }]}>
-                {QUICK_PRICES.map((amt) => (
-                  <TouchableOpacity
-                    key={amt}
-                    style={[styles.priceChip, Number(dishPrice) === amt && styles.priceChipActive]}
-                    onPress={() => setDishPrice(String(amt))}
-                  >
-                    <Text style={styles.btnText}>₹{amt}</Text>
-                  </TouchableOpacity>
-                ))}
+                {QUICK_PRICES.map((amt) => {
+                  const selected = Number(dishPrice) === amt;
+                  return (
+                    <TouchableOpacity
+                      key={amt}
+                      style={[styles.priceChip, selected && styles.priceChipActive]}
+                      onPress={() => setDishPrice(String(amt))}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected }}
+                      accessibilityLabel={`₹${amt}`}
+                    >
+                      <Text style={styles.btnText}>{selected ? `✓ ₹${amt}` : `₹${amt}`}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
               <View style={styles.modalFooter}>
                 {editingItem && (
@@ -524,17 +597,27 @@ export default function QuickPOSScreen() {
             {showQrInBill && (
               <View style={styles.qrSection}>
                 {hasValidUpi ? (
-                  <View style={styles.qrWrapper}>
-                    <QRCode
-                      value={buildUpiUri({
-                        upiId: settings.upi_id,
-                        payeeName: settings.restaurant_name,
-                        amount: grandTotal,
-                        billNote: `${BRAND.defaultUpiNotePrefix} ${selectedTable}`,
-                      })}
-                      size={165}
-                    />
-                  </View>
+                  <>
+                    <View
+                      style={styles.qrWrapper}
+                      accessible={true}
+                      accessibilityRole="image"
+                      accessibilityLabel={`UPI payment QR code for ${settings.restaurant_name}, UPI ID ${settings.upi_id}, ${selectedTable}, total ₹${grandTotal.toFixed(2)}`}
+                    >
+                      <QRCode
+                        value={buildUpiUri({
+                          upiId: settings.upi_id,
+                          payeeName: settings.restaurant_name,
+                          amount: grandTotal,
+                          billNote: `${BRAND.defaultUpiNotePrefix} ${selectedTable}`,
+                        })}
+                        size={165}
+                      />
+                    </View>
+                    <Text style={styles.upiDetailsText}>
+                      UPI ID: {settings.upi_id} • Total: ₹{grandTotal.toFixed(2)}
+                    </Text>
+                  </>
                 ) : (
                   <TouchableOpacity style={styles.noUpiBox} onPress={() => { setShowBillModal(false); router.push("/setup"); }}>
                     <Text style={styles.noUpiText}>
@@ -579,16 +662,16 @@ const styles = StyleSheet.create({
   addBtn: { backgroundColor: "#10B981", paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10 },
   addBtnLarge: { backgroundColor: "#10B981", paddingHorizontal: 22, paddingVertical: 14, borderRadius: 12, marginTop: 14 },
   addBtnText: { color: "#052E16", fontWeight: "800", fontSize: 14 },
-  tableRow: { maxHeight: 46, marginBottom: 10 },
-  tableChip: { backgroundColor: "#1E293B", paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, marginRight: 8 },
-  tableChipOccupied: { backgroundColor: "#1E3A2F", borderWidth: 1, borderColor: "#10B981" },
-  tableChipActive: { backgroundColor: "#059669" },
+  tableRow: { maxHeight: 48, marginBottom: 10 },
+  tableChip: { backgroundColor: "#1E293B", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, marginRight: 8, borderWidth: 2, borderColor: "transparent" },
+  tableChipOccupied: { backgroundColor: "#1E3A2F", borderWidth: 2, borderColor: "#10B981" },
+  tableChipActive: { backgroundColor: "#059669", borderWidth: 2, borderColor: "#F8FAFC" },
   tableText: { color: "#F8FAFC", fontWeight: "700" },
   filterSection: { marginBottom: 10 },
   searchInput: { backgroundColor: "#1E293B", color: "#F8FAFC", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, marginBottom: 8 },
-  catRow: { maxHeight: 38 },
-  catChip: { backgroundColor: "#1E293B", paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, marginRight: 8 },
-  catChipActive: { backgroundColor: "#059669" },
+  catRow: { maxHeight: 42 },
+  catChip: { backgroundColor: "#1E293B", paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, marginRight: 8, borderWidth: 2, borderColor: "transparent" },
+  catChipActive: { backgroundColor: "#059669", borderWidth: 2, borderColor: "#F8FAFC" },
   catText: { color: "#94A3B8", fontSize: 13, fontWeight: "700" },
   catTextActive: { color: "#F8FAFC" },
   menuArea: { flex: 1 },
@@ -597,9 +680,16 @@ const styles = StyleSheet.create({
   emptySub: { color: "#94A3B8", textAlign: "center", marginTop: 6 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   menuCard: { width: "48%", backgroundColor: "#1E293B", padding: 14, borderRadius: 14 },
-  cardTopRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 6 },
+  menuCardHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 6 },
+  cardHeaderBadges: { flexDirection: "row", alignItems: "center", gap: 4 },
   emoji: { fontSize: 28 },
-  qtyBadge: { backgroundColor: "#10B981", borderRadius: 12, paddingHorizontal: 8, paddingVertical: 2 },
+  dietBadge: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, borderWidth: 1.5 },
+  vegBadge: { backgroundColor: "#052E16", borderColor: "#10B981", borderStyle: "solid" },
+  nonVegBadge: { backgroundColor: "#450A0A", borderColor: "#F87171", borderStyle: "dashed" },
+  dietBadgeText: { fontSize: 11, fontWeight: "700" },
+  vegBadgeText: { color: "#6EE7B7" },
+  nonVegBadgeText: { color: "#FCA5A5" },
+  qtyBadge: { backgroundColor: "#10B981", borderRadius: 12, paddingHorizontal: 6, paddingVertical: 2 },
   qtyBadgeText: { color: "#052E16", fontWeight: "800", fontSize: 12 },
   itemName: { color: "#F8FAFC", fontSize: 15, fontWeight: "700" },
   priceCatRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 4 },
@@ -639,6 +729,7 @@ const styles = StyleSheet.create({
   grandTotalValue: { color: "#34D399", fontSize: 18, fontWeight: "800" },
   qrSection: { alignItems: "center", marginTop: 12 },
   qrWrapper: { backgroundColor: "#FFFFFF", padding: 12, borderRadius: 12 },
+  upiDetailsText: { color: "#CBD5E1", fontSize: 13, fontWeight: "600", textAlign: "center", marginTop: 8 },
   noUpiBox: { backgroundColor: "#0F172A", borderWidth: 1, borderColor: "#F59E0B", borderRadius: 10, padding: 10 },
   noUpiText: { color: "#FBBF24", fontSize: 12, textAlign: "center" },
   billActionsCol: { marginTop: 14, gap: 8 },
@@ -649,10 +740,10 @@ const styles = StyleSheet.create({
   presetChip: { backgroundColor: "#0F172A", paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, marginRight: 8 },
   presetText: { color: "#34D399", fontWeight: "600", fontSize: 13 },
   rowWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  emojiBtn: { backgroundColor: "#0F172A", padding: 8, borderRadius: 8 },
+  emojiBtn: { backgroundColor: "#0F172A", padding: 8, borderRadius: 8, borderWidth: 2, borderColor: "transparent" },
   emojiBtnActive: { borderWidth: 2, borderColor: "#10B981" },
   input: { backgroundColor: "#0F172A", color: "#F8FAFC", borderRadius: 10, padding: 12, fontSize: 15, marginTop: 6 },
-  priceChip: { backgroundColor: "#0F172A", paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 },
-  priceChipActive: { backgroundColor: "#059669" },
+  priceChip: { backgroundColor: "#0F172A", paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, borderWidth: 2, borderColor: "transparent" },
+  priceChipActive: { backgroundColor: "#059669", borderWidth: 2, borderColor: "#F8FAFC" },
   modalFooter: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 18 },
 });

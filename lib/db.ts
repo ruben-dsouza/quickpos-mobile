@@ -207,3 +207,54 @@ export function getAnalyticsByPeriod(period: AnalyticsPeriod): PeriodAnalytics {
     topDishes,
   };
 }
+
+export interface OrderItemRow {
+  id: number;
+  order_id: number;
+  item_name: string;
+  emoji: string;
+  qty: number;
+  price: number;
+  line_total: number;
+}
+
+export interface RecentBill {
+  id: number;
+  table_label: string;
+  subtotal: number;
+  gst_amount: number;
+  total: number;
+  payment_mode: string;
+  status: string;
+  created_at: string;
+}
+
+export function getRecentBills(period: AnalyticsPeriod, limit = 30): RecentBill[] {
+  initDatabase();
+  const dateFilter =
+    period === "day"
+      ? "date(created_at) = date('now', 'localtime')"
+      : period === "month"
+      ? "strftime('%Y-%m', created_at) = strftime('%Y-%m', 'now', 'localtime')"
+      : "strftime('%Y', created_at) = strftime('%Y', 'now', 'localtime')";
+  return db.getAllSync<RecentBill>(
+    `SELECT id, table_label, subtotal, gst_amount, total, payment_mode, status, created_at
+     FROM orders
+     WHERE ${dateFilter}
+     ORDER BY id DESC
+     LIMIT ?`,
+    [limit]
+  );
+}
+
+export function getOrderItems(orderId: number): OrderItemRow[] {
+  return db.getAllSync<OrderItemRow>(
+    "SELECT id, order_id, item_name, emoji, qty, price, line_total FROM order_items WHERE order_id = ? ORDER BY id ASC",
+    [orderId]
+  );
+}
+
+export function voidOrder(orderId: number) {
+  db.runSync("DELETE FROM order_items WHERE order_id = ?", [orderId]);
+  db.runSync("DELETE FROM orders WHERE id = ?", [orderId]);
+}

@@ -289,12 +289,12 @@ test("initDatabase runs DDL once per process, retries after failure, and guards 
     assert.throws(() => dbMod.initDatabase(), /Simulated SQLite execSync failure/);
     assert.equal(harness.sqlite.stats.byMethod.execSync, 1);
 
-    // Retry succeeds and executes the 5 DDL statements once
+    // Retry succeeds and executes the 6 DDL statements once
     harness.sqlite.stats.reset();
     dbMod.initDatabase();
     assert.equal(harness.sqlite.stats.byMethod.execSync, 1);
     assert.equal(harness.sqlite.stats.bridgeCalls, 1);
-    assert.equal(harness.sqlite.stats.statements, 5);
+    assert.equal(harness.sqlite.stats.statements, 6);
 
     // Subsequent calls execute 0 statements and 0 bridge calls
     harness.sqlite.stats.reset();
@@ -311,6 +311,7 @@ test("initDatabase runs DDL once per process, retries after failure, and guards 
       () => dbMod.addMenuItem({ name: "Chai", price: 20, cost: 8, category: "Menu", emoji: "☕", is_veg: 1 }),
       () => dbMod.getTodayRevenue(),
       () => dbMod.getTodayAnalytics(),
+      () => dbMod.getAnalyticsByPeriod("day"),
     ];
 
     for (const invoke of firstAccessChecks) {
@@ -340,7 +341,7 @@ test("QuickPOSScreen, SetupScreen, and AnalyticsScreen meet statement and bridge
     harness.sqlite.stats.reset();
     pos.focus();
     assert.equal(harness.sqlite.stats.byMethod.execSync, 1, "cold-start runs execSync once");
-    assert.equal(harness.sqlite.stats.statements, 6, "5 DDL + 1 SELECT settings");
+    assert.equal(harness.sqlite.stats.statements, 7, "6 DDL + 1 SELECT settings");
     assert.equal(harness.sqlite.stats.bridgeCalls, 2);
     assert.deepEqual(harness.routerCalls, [{ method: "replace", route: "/setup" }]);
 
@@ -371,12 +372,12 @@ test("QuickPOSScreen, SetupScreen, and AnalyticsScreen meet statement and bridge
     assert.equal(harness.alertCalls.length, 1);
     assert.equal(harness.alertCalls[0].title, "Saved");
 
-    // 3. Cold-start refreshData on configured store confirms execSync runs 1 time (5 DDL statements)
+    // 3. Cold-start refreshData on configured store confirms execSync runs 1 time (6 DDL statements)
     dbMod.resetInitStateForTests();
     harness.sqlite.stats.reset();
     pos.focus();
     assert.equal(harness.sqlite.stats.byMethod.execSync, 1);
-    assert.equal(harness.sqlite.stats.statements, 8, "5 DDL + 3 reads");
+    assert.equal(harness.sqlite.stats.statements, 9, "6 DDL + 3 reads");
     assert.equal(harness.sqlite.stats.bridgeCalls, 4);
 
     // 4. Post-boot QuickPOSScreen focus refresh: 3 statements across 3 bridge calls (down from 14 across 6)
@@ -436,7 +437,7 @@ test("QuickPOSScreen, SetupScreen, and AnalyticsScreen meet statement and bridge
       )
       .run("T1", 500, 25, 525, "CASH");
 
-    // 6. handleSettleOrder (UPI): 2 statements across 2 bridge calls (down from 15 across 7)
+    // 6. handleSettleOrder (UPI): 3 statements across 3 bridge calls (orders + order_items + revenue)
     menuCards[0].props.onPress(); // Add Masala Dosa (₹100 + 5% GST = ₹105) to cart
     pos.render();
     const paidUpiBtn = findNodes(
@@ -446,9 +447,9 @@ test("QuickPOSScreen, SetupScreen, and AnalyticsScreen meet statement and bridge
 
     harness.sqlite.stats.reset();
     paidUpiBtn.props.onPress();
-    assert.equal(harness.sqlite.stats.statements, 2, "handleSettleOrder executes 2 statements");
-    assert.equal(harness.sqlite.stats.bridgeCalls, 2, "handleSettleOrder executes 2 bridge calls");
-    assert.equal(harness.sqlite.stats.byMethod.runSync, 1);
+    assert.equal(harness.sqlite.stats.statements, 3, "handleSettleOrder executes 3 statements");
+    assert.equal(harness.sqlite.stats.bridgeCalls, 3, "handleSettleOrder executes 3 bridge calls");
+    assert.equal(harness.sqlite.stats.byMethod.runSync, 2);
     assert.equal(harness.sqlite.stats.byMethod.getFirstSync, 1);
     assert.equal(harness.sqlite.stats.byMethod.execSync, 0);
 
@@ -476,14 +477,14 @@ test("QuickPOSScreen, SetupScreen, and AnalyticsScreen meet statement and bridge
     )[0];
     harness.sqlite.stats.reset();
     paidCashBtn.props.onPress();
-    assert.equal(harness.sqlite.stats.statements, 2);
-    assert.equal(harness.sqlite.stats.bridgeCalls, 2);
+    assert.equal(harness.sqlite.stats.statements, 3);
+    assert.equal(harness.sqlite.stats.bridgeCalls, 3);
 
-    // 7. Post-boot AnalyticsScreen focus: 2 statements across 2 bridge calls
+    // 7. Post-boot AnalyticsScreen focus: 3 statements across 3 bridge calls (summary, split, topDishes)
     harness.sqlite.stats.reset();
     analytics.focus();
-    assert.equal(harness.sqlite.stats.statements, 2, "AnalyticsScreen focus executes 2 statements");
-    assert.equal(harness.sqlite.stats.bridgeCalls, 2, "AnalyticsScreen focus executes 2 bridge calls");
+    assert.equal(harness.sqlite.stats.statements, 3, "AnalyticsScreen focus executes 3 statements");
+    assert.equal(harness.sqlite.stats.bridgeCalls, 3, "AnalyticsScreen focus executes 3 bridge calls");
     assert.equal(harness.sqlite.stats.byMethod.execSync, 0);
 
     const analyticsText = collectText(analytics.getTree());
@@ -491,6 +492,8 @@ test("QuickPOSScreen, SetupScreen, and AnalyticsScreen meet statement and bridge
     assert.ok(analyticsText.includes("2 settled bills"), "exact settled bill count rendered");
     assert.ok(analyticsText.includes("₹105.00"), "exact UPI split rendered");
     assert.ok(analyticsText.includes("₹21.00"), "exact Cash split rendered");
+    assert.ok(analyticsText.includes("Masala Dosa"), "top dishes leaderboard includes Masala Dosa");
+    assert.ok(analyticsText.includes("Vada Pav"), "top dishes leaderboard includes Vada Pav");
 
     // Verify CSV export still exports all orders
     const exportBtn = findNodes(

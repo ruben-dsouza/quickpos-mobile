@@ -1,8 +1,9 @@
 import React, { useCallback, useMemo, useState } from "react";
-import { Alert, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import QRCode from "react-native-qrcode-svg";
+import { AccessibleModal } from "../components/AccessibleModal";
 import { BRAND } from "../constants/brand";
 import {
   addMenuItem,
@@ -371,202 +372,207 @@ export default function QuickPOSScreen() {
         </View>
       )}
 
-      <Modal visible={showDishModal} animationType="slide" transparent>
-        <View style={styles.modalBackdrop}>
-          <ScrollView contentContainerStyle={styles.modalScrollCenter}>
-            <View style={styles.modalCard}>
-              <Text style={styles.modalTitle}>
-                {editingItem ? `Edit "${editingItem.name}"` : `Add Dish to ${settings.restaurant_name}`}
-              </Text>
-              {!editingItem && (
-                <>
-                  <Text style={styles.label}>Quick Tap Presets:</Text>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                    {DISH_PRESETS.map((p) => (
-                      <TouchableOpacity
-                        key={p.name}
-                        style={styles.presetChip}
-                        onPress={() => {
-                          setDishName(p.name);
-                          setDishPrice(String(p.price));
-                          setDishEmoji(p.emoji);
-                          setIsVeg(p.veg);
-                          setDishCategory(p.category);
-                        }}
-                      >
-                        <Text style={styles.presetText}>{p.emoji} {p.name} (₹{p.price})</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </ScrollView>
-                </>
-              )}
-              <Text style={styles.label}>Pick Icon:</Text>
-              <View style={styles.rowWrap}>
-                {EMOJIS.map((em) => (
-                  <TouchableOpacity key={em} style={[styles.emojiBtn, dishEmoji === em && styles.emojiBtnActive]} onPress={() => setDishEmoji(em)}>
-                    <Text style={{ fontSize: 22 }}>{em}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-              <Text style={styles.label}>Category:</Text>
-              <View style={styles.rowWrap}>
-                {CATEGORIES.map((cat) => (
-                  <TouchableOpacity key={cat} style={[styles.priceChip, dishCategory === cat && styles.priceChipActive]} onPress={() => setDishCategory(cat)}>
-                    <Text style={styles.btnText}>{cat}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-              <Text style={styles.label}>Type:</Text>
-              <View style={styles.rowWrap}>
-                <TouchableOpacity style={[styles.priceChip, isVeg === 1 && styles.priceChipActive]} onPress={() => setIsVeg(1)}>
-                  <Text style={styles.btnText}>🟢 Veg</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={[styles.priceChip, isVeg === 0 && styles.priceChipActive]} onPress={() => setIsVeg(0)}>
-                  <Text style={styles.btnText}>🔴 Non-Veg</Text>
-                </TouchableOpacity>
-              </View>
-              <TextInput
-                style={styles.input}
-                placeholder="Dish Name (e.g., Paneer Roll)"
-                placeholderTextColor="#64748B"
-                value={dishName}
-                onChangeText={setDishName}
-              />
-              <Text style={styles.label}>Price (₹):</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="Enter price"
-                placeholderTextColor="#64748B"
-                keyboardType="numeric"
-                value={dishPrice}
-                onChangeText={setDishPrice}
-              />
-              <View style={[styles.rowWrap, { marginTop: 8 }]}>
-                {QUICK_PRICES.map((amt) => (
+      <AccessibleModal
+        visible={showDishModal}
+        onClose={() => setShowDishModal(false)}
+        title={editingItem ? `Edit "${editingItem.name}"` : `Add Dish to ${settings.restaurant_name}`}
+        animationType="slide"
+        cardStyle={styles.dishModalCard}
+      >
+        <ScrollView showsVerticalScrollIndicator={false}>
+          {!editingItem && (
+            <>
+              <Text style={styles.label}>Quick Tap Presets:</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                {DISH_PRESETS.map((p) => (
                   <TouchableOpacity
-                    key={amt}
-                    style={[styles.priceChip, Number(dishPrice) === amt && styles.priceChipActive]}
-                    onPress={() => setDishPrice(String(amt))}
+                    key={p.name}
+                    style={styles.presetChip}
+                    onPress={() => {
+                      setDishName(p.name);
+                      setDishPrice(String(p.price));
+                      setDishEmoji(p.emoji);
+                      setIsVeg(p.veg);
+                      setDishCategory(p.category);
+                    }}
                   >
-                    <Text style={styles.btnText}>₹{amt}</Text>
+                    <Text style={styles.presetText}>{p.emoji} {p.name} (₹{p.price})</Text>
                   </TouchableOpacity>
                 ))}
-              </View>
-              <View style={styles.modalFooter}>
-                {editingItem && (
-                  <TouchableOpacity style={styles.deleteBtn} onPress={handleDeleteDish}>
-                    <Text style={styles.btnText}>Delete</Text>
-                  </TouchableOpacity>
-                )}
-                <TouchableOpacity style={styles.clearBtn} onPress={() => setShowDishModal(false)}>
-                  <Text style={styles.btnText}>Cancel</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.payBtn} onPress={handleSaveDish}>
-                  <Text style={styles.btnText}>{editingItem ? "Save Changes" : "✓ Add"}</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          </ScrollView>
-        </View>
-      </Modal>
-
-      <Modal visible={showBillModal} animationType="slide" transparent>
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <View style={styles.billHeaderRow}>
-              <View>
-                <Text style={styles.modalTitle}>{selectedTable} • Itemized Bill</Text>
-                <Text style={styles.billSubHeader}>{settings.restaurant_name}</Text>
-              </View>
-              <TouchableOpacity style={styles.closeIconBtn} onPress={() => setShowBillModal(false)}>
-                <Text style={styles.btnText}>✕</Text>
+              </ScrollView>
+            </>
+          )}
+          <Text style={styles.label}>Pick Icon:</Text>
+          <View style={styles.rowWrap}>
+            {EMOJIS.map((em) => (
+              <TouchableOpacity key={em} style={[styles.emojiBtn, dishEmoji === em && styles.emojiBtnActive]} onPress={() => setDishEmoji(em)}>
+                <Text style={{ fontSize: 22 }}>{em}</Text>
               </TouchableOpacity>
-            </View>
-
-            <ScrollView style={styles.billItemsList}>
-              {activeCart.map(({ item, qty }) => (
-                <View key={item.id} style={styles.billItemRow}>
-                  <View style={{ flex: 1, paddingRight: 8 }}>
-                    <Text style={styles.billItemName}>{item.emoji} {item.name}</Text>
-                    <Text style={styles.billItemRate}>₹{item.price} × {qty}</Text>
-                  </View>
-                  <View style={styles.qtyStepper}>
-                    <TouchableOpacity style={styles.stepBtn} onPress={() => updateItemQty(item.id, -1)}>
-                      <Text style={styles.stepBtnText}>−</Text>
-                    </TouchableOpacity>
-                    <Text style={styles.stepQtyText}>{qty}</Text>
-                    <TouchableOpacity style={styles.stepBtn} onPress={() => updateItemQty(item.id, 1)}>
-                      <Text style={styles.stepBtnText}>+</Text>
-                    </TouchableOpacity>
-                  </View>
-                  <Text style={styles.billLineTotal}>₹{(item.price * qty).toFixed(0)}</Text>
-                </View>
-              ))}
-            </ScrollView>
-
-            <View style={styles.totalsBox}>
-              <View style={styles.totalRow}>
-                <Text style={styles.totalLabel}>Subtotal</Text>
-                <Text style={styles.totalValue}>₹{subtotal.toFixed(2)}</Text>
-              </View>
-              {settings.gst_rate > 0 && (
-                <View style={styles.totalRow}>
-                  <Text style={styles.totalLabel}>GST ({settings.gst_rate}%)</Text>
-                  <Text style={styles.totalValue}>₹{gst.toFixed(2)}</Text>
-                </View>
-              )}
-              <View style={[styles.totalRow, styles.grandTotalRow]}>
-                <Text style={styles.grandTotalLabel}>Grand Total</Text>
-                <Text style={styles.grandTotalValue}>₹{grandTotal.toFixed(2)}</Text>
-              </View>
-            </View>
-
-            {showQrInBill && (
-              <View style={styles.qrSection}>
-                {hasValidUpi ? (
-                  <View style={styles.qrWrapper}>
-                    <QRCode
-                      value={buildUpiUri({
-                        upiId: settings.upi_id,
-                        payeeName: settings.restaurant_name,
-                        amount: grandTotal,
-                        billNote: `${BRAND.defaultUpiNotePrefix} ${selectedTable}`,
-                      })}
-                      size={165}
-                    />
-                  </View>
-                ) : (
-                  <TouchableOpacity style={styles.noUpiBox} onPress={() => { setShowBillModal(false); router.push("/setup"); }}>
-                    <Text style={styles.noUpiText}>
-                      {settings.upi_id ? "Invalid UPI ID format. Tap to fix in Setup." : "No UPI ID set yet. Tap here to add it in Setup."}
-                    </Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-            )}
-
-            <View style={styles.billActionsCol}>
+            ))}
+          </View>
+          <Text style={styles.label}>Category:</Text>
+          <View style={styles.rowWrap}>
+            {CATEGORIES.map((cat) => (
+              <TouchableOpacity key={cat} style={[styles.priceChip, dishCategory === cat && styles.priceChipActive]} onPress={() => setDishCategory(cat)}>
+                <Text style={styles.btnText}>{cat}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          <Text style={styles.label}>Type:</Text>
+          <View style={styles.rowWrap}>
+            <TouchableOpacity style={[styles.priceChip, isVeg === 1 && styles.priceChipActive]} onPress={() => setIsVeg(1)}>
+              <Text style={styles.btnText}>🟢 Veg</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.priceChip, isVeg === 0 && styles.priceChipActive]} onPress={() => setIsVeg(0)}>
+              <Text style={styles.btnText}>🔴 Non-Veg</Text>
+            </TouchableOpacity>
+          </View>
+          <TextInput
+            style={styles.input}
+            placeholder="Dish Name (e.g., Paneer Roll)"
+            placeholderTextColor="#64748B"
+            value={dishName}
+            onChangeText={setDishName}
+          />
+          <Text style={styles.label}>Price (₹):</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="Enter price"
+            placeholderTextColor="#64748B"
+            keyboardType="numeric"
+            value={dishPrice}
+            onChangeText={setDishPrice}
+          />
+          <View style={[styles.rowWrap, { marginTop: 8 }]}>
+            {QUICK_PRICES.map((amt) => (
               <TouchableOpacity
-                style={styles.qrToggleBtn}
-                onPress={() => setShowQrInBill((prev) => !prev)}
+                key={amt}
+                style={[styles.priceChip, Number(dishPrice) === amt && styles.priceChipActive]}
+                onPress={() => setDishPrice(String(amt))}
               >
-                <Text style={styles.qrToggleText}>
-                  {showQrInBill ? "Hide UPI QR Code" : "Show UPI QR Code"}
-                </Text>
+                <Text style={styles.btnText}>₹{amt}</Text>
               </TouchableOpacity>
+            ))}
+          </View>
+          <View style={styles.modalFooter}>
+            {editingItem && (
+              <TouchableOpacity style={styles.deleteBtn} accessibilityRole="button" onPress={handleDeleteDish}>
+                <Text style={styles.btnText}>Delete</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity style={styles.clearBtn} accessibilityRole="button" onPress={() => setShowDishModal(false)}>
+              <Text style={styles.btnText}>Cancel</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.payBtn} accessibilityRole="button" onPress={handleSaveDish}>
+              <Text style={styles.btnText}>{editingItem ? "Save Changes" : "✓ Add"}</Text>
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
+      </AccessibleModal>
 
-              <View style={styles.settleRow}>
-                <TouchableOpacity style={[styles.clearBtn, { flex: 1, alignItems: "center" }]} onPress={() => handleSettleOrder("CASH")}>
-                  <Text style={styles.btnText}>Settle Cash</Text>
+      <AccessibleModal
+        visible={showBillModal}
+        onClose={() => {
+          setShowBillModal(false);
+          setShowQrInBill(false);
+        }}
+        title={`${selectedTable} • Itemized Bill`}
+        animationType="slide"
+        cardStyle={styles.billModalCard}
+      >
+        <Text style={styles.billSubHeader}>{settings.restaurant_name}</Text>
+
+        <ScrollView style={styles.billItemsList}>
+          {activeCart.map(({ item, qty }) => (
+            <View key={item.id} style={styles.billItemRow}>
+              <View style={{ flex: 1, paddingRight: 8 }}>
+                <Text style={styles.billItemName}>{item.emoji} {item.name}</Text>
+                <Text style={styles.billItemRate}>₹{item.price} × {qty}</Text>
+              </View>
+              <View style={styles.qtyStepper}>
+                <TouchableOpacity style={styles.stepBtn} accessibilityRole="button" accessibilityLabel={`Decrease quantity of ${item.name}`} onPress={() => updateItemQty(item.id, -1)}>
+                  <Text style={styles.stepBtnText}>−</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={[styles.payBtn, { flex: 1, alignItems: "center" }]} onPress={() => handleSettleOrder("UPI")}>
-                  <Text style={styles.btnText}>Settle UPI ✓</Text>
+                <Text style={styles.stepQtyText}>{qty}</Text>
+                <TouchableOpacity style={styles.stepBtn} accessibilityRole="button" accessibilityLabel={`Increase quantity of ${item.name}`} onPress={() => updateItemQty(item.id, 1)}>
+                  <Text style={styles.stepBtnText}>+</Text>
                 </TouchableOpacity>
               </View>
+              <Text style={styles.billLineTotal}>₹{(item.price * qty).toFixed(0)}</Text>
             </View>
+          ))}
+        </ScrollView>
+
+        <View style={styles.totalsBox}>
+          <View style={styles.totalRow}>
+            <Text style={styles.totalLabel}>Subtotal</Text>
+            <Text style={styles.totalValue}>₹{subtotal.toFixed(2)}</Text>
+          </View>
+          {settings.gst_rate > 0 && (
+            <View style={styles.totalRow}>
+              <Text style={styles.totalLabel}>GST ({settings.gst_rate}%)</Text>
+              <Text style={styles.totalValue}>₹{gst.toFixed(2)}</Text>
+            </View>
+          )}
+          <View style={[styles.totalRow, styles.grandTotalRow]}>
+            <Text style={styles.grandTotalLabel}>Grand Total</Text>
+            <Text style={styles.grandTotalValue}>₹{grandTotal.toFixed(2)}</Text>
           </View>
         </View>
-      </Modal>
+
+        {showQrInBill && (
+          <View style={styles.qrSection}>
+            {hasValidUpi ? (
+              <View style={styles.qrWrapper}>
+                <QRCode
+                  value={buildUpiUri({
+                    upiId: settings.upi_id,
+                    payeeName: settings.restaurant_name,
+                    amount: grandTotal,
+                    billNote: `${BRAND.defaultUpiNotePrefix} ${selectedTable}`,
+                  })}
+                  size={165}
+                />
+              </View>
+            ) : (
+              <TouchableOpacity
+                style={styles.noUpiBox}
+                accessibilityRole="button"
+                onPress={() => {
+                  setShowBillModal(false);
+                  setShowQrInBill(false);
+                  router.push("/setup");
+                }}
+              >
+                <Text style={styles.noUpiText}>
+                  {settings.upi_id ? "Invalid UPI ID format. Tap to fix in Setup." : "No UPI ID set yet. Tap here to add it in Setup."}
+                </Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
+
+        <View style={styles.billActionsCol}>
+          <TouchableOpacity
+            style={styles.qrToggleBtn}
+            accessibilityRole="button"
+            onPress={() => setShowQrInBill((prev) => !prev)}
+          >
+            <Text style={styles.qrToggleText}>
+              {showQrInBill ? "Hide UPI QR Code" : "Show UPI QR Code"}
+            </Text>
+          </TouchableOpacity>
+
+          <View style={styles.settleRow}>
+            <TouchableOpacity style={[styles.clearBtn, { flex: 1, alignItems: "center" }]} accessibilityRole="button" onPress={() => handleSettleOrder("CASH")}>
+              <Text style={styles.btnText}>Settle Cash</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.payBtn, { flex: 1, alignItems: "center" }]} accessibilityRole="button" onPress={() => handleSettleOrder("UPI")}>
+              <Text style={styles.btnText}>Settle UPI ✓</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </AccessibleModal>
     </View>
   );
 }
@@ -614,13 +620,9 @@ const styles = StyleSheet.create({
   deleteBtn: { backgroundColor: "#991B1B", paddingHorizontal: 14, paddingVertical: 12, borderRadius: 10, marginRight: "auto" },
   payBtn: { backgroundColor: "#10B981", paddingHorizontal: 16, paddingVertical: 12, borderRadius: 10 },
   btnText: { color: "#F8FAFC", fontWeight: "700" },
-  modalBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.78)", justifyContent: "center", padding: 16 },
-  modalScrollCenter: { flexGrow: 1, justifyContent: "center" },
-  modalCard: { backgroundColor: "#1E293B", borderRadius: 16, padding: 18, maxHeight: "94%" },
-  modalTitle: { color: "#F8FAFC", fontSize: 18, fontWeight: "800" },
-  billHeaderRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 10 },
-  billSubHeader: { color: "#10B981", fontSize: 12, marginTop: 2 },
-  closeIconBtn: { backgroundColor: "#334155", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
+  dishModalCard: { maxHeight: "94%" },
+  billModalCard: { maxHeight: "90%" },
+  billSubHeader: { color: "#10B981", fontSize: 12, marginTop: -8, marginBottom: 10 },
   billItemsList: { maxHeight: 220, borderTopWidth: 1, borderBottomWidth: 1, borderColor: "#334155", paddingVertical: 6 },
   billItemRow: { flexDirection: "row", alignItems: "center", paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: "#0F172A" },
   billItemName: { color: "#F8FAFC", fontSize: 14, fontWeight: "700" },

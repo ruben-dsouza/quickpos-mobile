@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from "react";
-import { FlatList, ListRenderItem, Modal, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { FlatList, ListRenderItem, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import QRCode from "react-native-qrcode-svg";
@@ -16,6 +16,9 @@ const DISH_PRESETS = [
   { name: "Chicken Fried Rice", price: 140, emoji: "🍜", veg: 0 },
 ];
 
+export type CartEntry = { item: MenuItem; qty: number };
+
+const EMPTY_CART: CartEntry[] = [];
 const keyExtractor = (item: MenuItem) => String(item.id);
 
 export interface NewDishInput {
@@ -27,17 +30,25 @@ export interface NewDishInput {
 
 interface MenuCardProps {
   item: MenuItem;
+  qty: number;
   onPress: (item: MenuItem) => void;
 }
 
-export const MenuCard = React.memo(function MenuCard({ item, onPress }: MenuCardProps) {
+export const MenuCard = React.memo(function MenuCard({ item, qty, onPress }: MenuCardProps) {
   const handlePress = useCallback(() => {
     onPress(item);
   }, [onPress, item]);
 
   return (
     <TouchableOpacity style={styles.menuCard} onPress={handlePress}>
-      <Text style={styles.emoji}>{item.emoji}</Text>
+      <View style={styles.cardTopRow}>
+        <Text style={styles.emoji}>{item.emoji}</Text>
+        {qty > 0 && (
+          <View style={styles.qtyBadge}>
+            <Text style={styles.qtyBadgeText}>{qty}</Text>
+          </View>
+        )}
+      </View>
       <Text style={styles.itemName} numberOfLines={1}>{item.is_veg ? "🟢" : "🔴"} {item.name}</Text>
       <Text style={styles.itemPrice}>₹{item.price}</Text>
     </TouchableOpacity>
@@ -137,67 +148,148 @@ export const AddDishModal = React.memo(function AddDishModal({
 interface BillModalProps {
   visible: boolean;
   selectedTable: string;
+  items: CartEntry[];
+  subtotal: number;
+  gst: number;
+  gstRate: number;
   grandTotal: number;
   upiId: string;
   restaurantName: string;
+  onClose: () => void;
+  onUpdateItemQty: (itemId: number, delta: number) => void;
   onSettleOrder: (mode: "UPI" | "CASH") => void;
   onConfigureUpi: () => void;
 }
 
-export const BillModal = React.memo(
-  function BillModal({
-    visible,
-    selectedTable,
-    grandTotal,
-    upiId,
-    restaurantName,
-    onSettleOrder,
-    onConfigureUpi,
-  }: BillModalProps) {
-    const upiUri = useMemo(() => {
-      if (!visible || !upiId) return null;
-      return buildUpiUri({
-        upiId,
-        payeeName: restaurantName,
-        amount: grandTotal,
-        billNote: `${BRAND.defaultUpiNotePrefix} ${selectedTable}`,
-      });
-    }, [visible, upiId, restaurantName, grandTotal, selectedTable]);
+function BillModalContent({
+  selectedTable,
+  items,
+  subtotal,
+  gst,
+  gstRate,
+  grandTotal,
+  upiId,
+  restaurantName,
+  onClose,
+  onUpdateItemQty,
+  onSettleOrder,
+  onConfigureUpi,
+}: Omit<BillModalProps, "visible">) {
+  const [showQrInBill, setShowQrInBill] = useState(false);
 
-    const handleSettleCash = useCallback(() => {
-      onSettleOrder("CASH");
-    }, [onSettleOrder]);
+  const upiUri = useMemo(() => {
+    if (!showQrInBill || !upiId) return null;
+    return buildUpiUri({
+      upiId,
+      payeeName: restaurantName,
+      amount: grandTotal,
+      billNote: `${BRAND.defaultUpiNotePrefix} ${selectedTable}`,
+    });
+  }, [showQrInBill, upiId, restaurantName, grandTotal, selectedTable]);
 
-    const handleSettleUpi = useCallback(() => {
-      onSettleOrder("UPI");
-    }, [onSettleOrder]);
+  const toggleQr = useCallback(() => {
+    setShowQrInBill((prev) => !prev);
+  }, []);
 
-    return (
-      <Modal visible={visible} animationType="fade" transparent>
-        {visible ? (
-          <View style={styles.modalBackdrop}>
-            <View style={[styles.modalCard, { alignItems: "center" }]}>
-              <Text style={styles.modalTitle}>{selectedTable} • Scan to Pay ₹{grandTotal.toFixed(2)}</Text>
-              {upiUri ? (
-                <View style={styles.qrWrapper}>
-                  <QRCode value={upiUri} size={180} />
-                </View>
-              ) : (
-                <TouchableOpacity style={styles.noUpiBox} onPress={onConfigureUpi}>
-                  <Text style={styles.noUpiText}>No UPI ID configured yet. Tap here to add your UPI ID in Setup, or settle as Cash below.</Text>
+  const handleSettleCash = useCallback(() => {
+    onSettleOrder("CASH");
+  }, [onSettleOrder]);
+
+  const handleSettleUpi = useCallback(() => {
+    onSettleOrder("UPI");
+  }, [onSettleOrder]);
+
+  return (
+    <View style={styles.modalBackdrop}>
+      <View style={styles.modalCard}>
+        <View style={styles.billHeaderRow}>
+          <View>
+            <Text style={styles.modalTitle}>{selectedTable} • Itemized Bill</Text>
+            <Text style={styles.billSubHeader}>{restaurantName}</Text>
+          </View>
+          <TouchableOpacity style={styles.closeIconBtn} onPress={onClose}>
+            <Text style={styles.btnText}>✕</Text>
+          </TouchableOpacity>
+        </View>
+
+        <ScrollView style={styles.billItemsList}>
+          {items.map(({ item, qty }) => (
+            <View key={item.id} style={styles.billItemRow}>
+              <View style={{ flex: 1, paddingRight: 8 }}>
+                <Text style={styles.billItemName}>{item.emoji} {item.name}</Text>
+                <Text style={styles.billItemRate}>₹{item.price} × {qty}</Text>
+              </View>
+              <View style={styles.qtyStepper}>
+                <TouchableOpacity style={styles.stepBtn} onPress={() => onUpdateItemQty(item.id, -1)}>
+                  <Text style={styles.stepBtnText}>−</Text>
                 </TouchableOpacity>
-              )}
-              <View style={styles.modalFooter}>
-                <TouchableOpacity style={styles.clearBtn} onPress={handleSettleCash}>
-                  <Text style={styles.btnText}>Paid Cash</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.payBtn} onPress={handleSettleUpi}>
-                  <Text style={styles.btnText}>Paid UPI ✓</Text>
+                <Text style={styles.stepQtyText}>{qty}</Text>
+                <TouchableOpacity style={styles.stepBtn} onPress={() => onUpdateItemQty(item.id, 1)}>
+                  <Text style={styles.stepBtnText}>+</Text>
                 </TouchableOpacity>
               </View>
+              <Text style={styles.billLineTotal}>₹{(item.price * qty).toFixed(0)}</Text>
             </View>
+          ))}
+        </ScrollView>
+
+        <View style={styles.totalsBox}>
+          <View style={styles.totalRow}>
+            <Text style={styles.totalLabel}>Subtotal</Text>
+            <Text style={styles.totalValue}>₹{subtotal.toFixed(2)}</Text>
           </View>
-        ) : null}
+          {gstRate > 0 && (
+            <View style={styles.totalRow}>
+              <Text style={styles.totalLabel}>GST ({gstRate}%)</Text>
+              <Text style={styles.totalValue}>₹{gst.toFixed(2)}</Text>
+            </View>
+          )}
+          <View style={[styles.totalRow, styles.grandTotalRow]}>
+            <Text style={styles.grandTotalLabel}>Grand Total</Text>
+            <Text style={styles.grandTotalValue}>₹{grandTotal.toFixed(2)}</Text>
+          </View>
+        </View>
+
+        {showQrInBill && (
+          <View style={styles.qrSection}>
+            {upiUri ? (
+              <View style={styles.qrWrapper}>
+                <QRCode value={upiUri} size={165} />
+              </View>
+            ) : (
+              <TouchableOpacity style={styles.noUpiBox} onPress={onConfigureUpi}>
+                <Text style={styles.noUpiText}>No UPI ID set yet. Tap here to add it in Setup.</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
+
+        <View style={styles.billActionsCol}>
+          <TouchableOpacity style={styles.qrToggleBtn} onPress={toggleQr}>
+            <Text style={styles.qrToggleText}>
+              {showQrInBill ? "Hide UPI QR Code" : "Show UPI QR Code"}
+            </Text>
+          </TouchableOpacity>
+
+          <View style={styles.settleRow}>
+            <TouchableOpacity style={[styles.clearBtn, { flex: 1, alignItems: "center" }]} onPress={handleSettleCash}>
+              <Text style={styles.btnText}>Settle Cash</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.payBtn, { flex: 1, alignItems: "center" }]} onPress={handleSettleUpi}>
+              <Text style={styles.btnText}>Settle UPI ✓</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+export const BillModal = React.memo(
+  function BillModal({ visible, ...rest }: BillModalProps) {
+    return (
+      <Modal visible={visible} animationType="slide" transparent>
+        {visible ? <BillModalContent {...rest} /> : null}
       </Modal>
     );
   },
@@ -206,9 +298,15 @@ export const BillModal = React.memo(
     return (
       prev.visible === next.visible &&
       prev.selectedTable === next.selectedTable &&
+      prev.items === next.items &&
+      prev.subtotal === next.subtotal &&
+      prev.gst === next.gst &&
+      prev.gstRate === next.gstRate &&
       prev.grandTotal === next.grandTotal &&
       prev.upiId === next.upiId &&
       prev.restaurantName === next.restaurantName &&
+      prev.onClose === next.onClose &&
+      prev.onUpdateItemQty === next.onUpdateItemQty &&
       prev.onSettleOrder === next.onSettleOrder &&
       prev.onConfigureUpi === next.onConfigureUpi
     );
@@ -227,7 +325,7 @@ export default function QuickPOSScreen() {
   });
   const [menu, setMenu] = useState<MenuItem[]>([]);
   const [selectedTable, setSelectedTable] = useState("T1");
-  const [cart, setCart] = useState<{ item: MenuItem; qty: number }[]>([]);
+  const [cartsByTable, setCartsByTable] = useState<Record<string, CartEntry[]>>({});
   const [todayRevenue, setTodayRevenue] = useState(0);
 
   const [showAddModal, setShowAddModal] = useState(false);
@@ -237,6 +335,12 @@ export default function QuickPOSScreen() {
     initDatabase();
     const s = getSettings();
     setSettings(s);
+    setSelectedTable((prev) => {
+      if (prev === "Parcel") return prev;
+      const num = parseInt(prev.replace("T", ""), 10);
+      if (s.table_count === 0) return "Parcel";
+      return Number.isNaN(num) || num > s.table_count ? "T1" : prev;
+    });
     if (s.is_configured === 0) {
       router.replace("/setup");
       return;
@@ -260,6 +364,8 @@ export default function QuickPOSScreen() {
     [settings.table_count]
   );
 
+  const activeCart = cartsByTable[selectedTable] ?? EMPTY_CART;
+
   const openAddModal = useCallback(() => {
     setShowAddModal(true);
   }, []);
@@ -272,9 +378,14 @@ export default function QuickPOSScreen() {
     setShowBillModal(true);
   }, []);
 
-  const clearCart = useCallback(() => {
-    setCart([]);
+  const closeBillModal = useCallback(() => {
+    setShowBillModal(false);
   }, []);
+
+  const clearCurrentTableCart = useCallback(() => {
+    setCartsByTable((prev) => ({ ...prev, [selectedTable]: [] }));
+    setShowBillModal(false);
+  }, [selectedTable]);
 
   const handleConfigureUpi = useCallback(() => {
     setShowBillModal(false);
@@ -297,20 +408,44 @@ export default function QuickPOSScreen() {
     [refreshData]
   );
 
-  const addToCart = useCallback((item: MenuItem) => {
-    setCart((prev) => {
-      const existing = prev.find((c) => c.item.id === item.id);
-      if (existing) return prev.map((c) => (c.item.id === item.id ? { ...c, qty: c.qty + 1 } : c));
-      return [...prev, { item, qty: 1 }];
-    });
-  }, []);
+  const addToCart = useCallback(
+    (item: MenuItem) => {
+      setCartsByTable((prev) => {
+        const current = prev[selectedTable] ?? [];
+        const existing = current.find((c) => c.item.id === item.id);
+        const updated = existing
+          ? current.map((c) => (c.item.id === item.id ? { ...c, qty: c.qty + 1 } : c))
+          : [...current, { item, qty: 1 }];
+        return { ...prev, [selectedTable]: updated };
+      });
+    },
+    [selectedTable]
+  );
 
-  const { subtotal, gst, grandTotal, totalItems } = useMemo(() => {
+  const updateItemQty = useCallback(
+    (itemId: number, delta: number) => {
+      setCartsByTable((prev) => {
+        const current = prev[selectedTable] ?? [];
+        const updated = current
+          .map((c) => (c.item.id === itemId ? { ...c, qty: c.qty + delta } : c))
+          .filter((c) => c.qty > 0);
+        if (updated.length === 0) {
+          setShowBillModal(false);
+        }
+        return { ...prev, [selectedTable]: updated };
+      });
+    },
+    [selectedTable]
+  );
+
+  const { subtotal, gst, grandTotal, totalItems, activeCartQtyById } = useMemo(() => {
     let sub = 0;
     let count = 0;
-    for (const c of cart) {
+    const qtyById = new Map<number, number>();
+    for (const c of activeCart) {
       sub += c.item.price * c.qty;
       count += c.qty;
+      qtyById.set(c.item.id, c.qty);
     }
     const computedGst = Math.round(sub * (settings.gst_rate / 100) * 100) / 100;
     return {
@@ -318,8 +453,9 @@ export default function QuickPOSScreen() {
       gst: computedGst,
       grandTotal: sub + computedGst,
       totalItems: count,
+      activeCartQtyById: qtyById,
     };
-  }, [cart, settings.gst_rate]);
+  }, [activeCart, settings.gst_rate]);
 
   const handleSettleOrder = useCallback(
     (mode: "UPI" | "CASH") => {
@@ -328,16 +464,17 @@ export default function QuickPOSScreen() {
         "INSERT INTO orders (table_label, subtotal, gst_amount, total, payment_mode) VALUES (?, ?, ?, ?, ?)",
         [selectedTable, subtotal, gst, grandTotal, mode]
       );
-      setCart([]);
-      setShowBillModal(false);
+      clearCurrentTableCart();
       refreshData();
     },
-    [grandTotal, selectedTable, subtotal, gst, refreshData]
+    [grandTotal, selectedTable, subtotal, gst, clearCurrentTableCart, refreshData]
   );
 
   const renderMenuItem: ListRenderItem<MenuItem> = useCallback(
-    ({ item }) => <MenuCard item={item} onPress={addToCart} />,
-    [addToCart]
+    ({ item }) => (
+      <MenuCard item={item} qty={activeCartQtyById.get(item.id) ?? 0} onPress={addToCart} />
+    ),
+    [activeCartQtyById, addToCart]
   );
 
   const emptyMenuComponent = useMemo(
@@ -366,15 +503,30 @@ export default function QuickPOSScreen() {
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tableRow}>
-        {tables.map((t) => (
-          <TouchableOpacity key={t} style={[styles.tableChip, selectedTable === t && styles.tableChipActive]} onPress={() => setSelectedTable(t)}>
-            <Text style={styles.tableText}>{t}</Text>
-          </TouchableOpacity>
-        ))}
+        {tables.map((t) => {
+          const tableQty = (cartsByTable[t] ?? []).reduce((s, c) => s + c.qty, 0);
+          const isSelected = selectedTable === t;
+          return (
+            <TouchableOpacity
+              key={t}
+              style={[
+                styles.tableChip,
+                tableQty > 0 && !isSelected && styles.tableChipOccupied,
+                isSelected && styles.tableChipActive,
+              ]}
+              onPress={() => setSelectedTable(t)}
+            >
+              <Text style={styles.tableText}>
+                {t}{tableQty > 0 ? ` (${tableQty})` : ""}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
       </ScrollView>
 
       <FlatList
         data={menu}
+        extraData={activeCartQtyById}
         numColumns={2}
         keyExtractor={keyExtractor}
         renderItem={renderMenuItem}
@@ -384,7 +536,7 @@ export default function QuickPOSScreen() {
         contentContainerStyle={styles.gridContent}
       />
 
-      {cart.length > 0 && (
+      {activeCart.length > 0 && (
         <View style={styles.cartBar}>
           <View>
             <Text style={styles.cartLabel}>
@@ -393,11 +545,11 @@ export default function QuickPOSScreen() {
             <Text style={styles.cartTotal}>₹{grandTotal.toFixed(2)}</Text>
           </View>
           <View style={styles.cartActions}>
-            <TouchableOpacity style={styles.clearBtn} onPress={clearCart}>
+            <TouchableOpacity style={styles.clearBtn} onPress={clearCurrentTableCart}>
               <Text style={styles.btnText}>Clear</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.payBtn} onPress={openBillModal}>
-              <Text style={styles.btnText}>Bill & UPI QR</Text>
+              <Text style={styles.btnText}>View Bill</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -413,9 +565,15 @@ export default function QuickPOSScreen() {
       <BillModal
         visible={showBillModal}
         selectedTable={selectedTable}
+        items={activeCart}
+        subtotal={subtotal}
+        gst={gst}
+        gstRate={settings.gst_rate}
         grandTotal={grandTotal}
         upiId={settings.upi_id}
         restaurantName={settings.restaurant_name}
+        onClose={closeBillModal}
+        onUpdateItemQty={updateItemQty}
         onSettleOrder={handleSettleOrder}
         onConfigureUpi={handleConfigureUpi}
       />
@@ -424,7 +582,7 @@ export default function QuickPOSScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#0B1120", paddingHorizontal: 16, paddingBottom: 12, paddingTop: Platform.OS === "android" ? (StatusBar.currentHeight ?? 24) + 10 : 16 },
+  container: { flex: 1, backgroundColor: "#0B1120", paddingHorizontal: 16, paddingBottom: 12 },
   header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 14 },
   brandTitle: { color: "#F8FAFC", fontSize: 22, fontWeight: "800" },
   subText: { color: "#10B981", fontSize: 12, marginTop: 2 },
@@ -433,6 +591,7 @@ const styles = StyleSheet.create({
   addBtnText: { color: "#052E16", fontWeight: "800", fontSize: 15 },
   tableRow: { maxHeight: 48, marginBottom: 14 },
   tableChip: { backgroundColor: "#1E293B", paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, marginRight: 8 },
+  tableChipOccupied: { backgroundColor: "#1E3A2F", borderWidth: 1, borderColor: "#10B981" },
   tableChipActive: { backgroundColor: "#059669" },
   tableText: { color: "#F8FAFC", fontWeight: "700" },
   menuArea: { flex: 1 },
@@ -442,7 +601,10 @@ const styles = StyleSheet.create({
   gridRow: { gap: 10 },
   gridContent: { gap: 10 },
   menuCard: { width: "48%", backgroundColor: "#1E293B", padding: 14, borderRadius: 14 },
-  emoji: { fontSize: 28, marginBottom: 6 },
+  cardTopRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 6 },
+  emoji: { fontSize: 28 },
+  qtyBadge: { backgroundColor: "#10B981", borderRadius: 12, paddingHorizontal: 8, paddingVertical: 2 },
+  qtyBadgeText: { color: "#052E16", fontWeight: "800", fontSize: 12 },
   itemName: { color: "#F8FAFC", fontSize: 15, fontWeight: "700" },
   itemPrice: { color: "#34D399", fontSize: 18, fontWeight: "800", marginTop: 4 },
   cartBar: { backgroundColor: "#1E293B", padding: 14, borderRadius: 14, flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
@@ -452,9 +614,36 @@ const styles = StyleSheet.create({
   clearBtn: { backgroundColor: "#334155", paddingHorizontal: 14, paddingVertical: 12, borderRadius: 10 },
   payBtn: { backgroundColor: "#10B981", paddingHorizontal: 16, paddingVertical: 12, borderRadius: 10 },
   btnText: { color: "#F8FAFC", fontWeight: "700" },
-  modalBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.75)", justifyContent: "center", padding: 18 },
-  modalCard: { backgroundColor: "#1E293B", borderRadius: 16, padding: 18 },
-  modalTitle: { color: "#F8FAFC", fontSize: 18, fontWeight: "800", marginBottom: 12 },
+  modalBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.78)", justifyContent: "center", padding: 16 },
+  modalCard: { backgroundColor: "#1E293B", borderRadius: 16, padding: 18, maxHeight: "90%" },
+  modalTitle: { color: "#F8FAFC", fontSize: 18, fontWeight: "800" },
+  billHeaderRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 10 },
+  billSubHeader: { color: "#10B981", fontSize: 12, marginTop: 2 },
+  closeIconBtn: { backgroundColor: "#334155", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
+  billItemsList: { maxHeight: 220, borderTopWidth: 1, borderBottomWidth: 1, borderColor: "#334155", paddingVertical: 6 },
+  billItemRow: { flexDirection: "row", alignItems: "center", paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: "#0F172A" },
+  billItemName: { color: "#F8FAFC", fontSize: 14, fontWeight: "700" },
+  billItemRate: { color: "#94A3B8", fontSize: 12, marginTop: 2 },
+  qtyStepper: { flexDirection: "row", alignItems: "center", backgroundColor: "#0F172A", borderRadius: 8, paddingHorizontal: 4, marginRight: 10 },
+  stepBtn: { paddingHorizontal: 10, paddingVertical: 4 },
+  stepBtnText: { color: "#34D399", fontSize: 16, fontWeight: "800" },
+  stepQtyText: { color: "#F8FAFC", fontSize: 14, fontWeight: "700", minWidth: 20, textAlign: "center" },
+  billLineTotal: { color: "#F8FAFC", fontSize: 14, fontWeight: "800", minWidth: 54, textAlign: "right" },
+  totalsBox: { marginTop: 10, gap: 4 },
+  totalRow: { flexDirection: "row", justifyContent: "space-between" },
+  totalLabel: { color: "#94A3B8", fontSize: 13 },
+  totalValue: { color: "#CBD5E1", fontSize: 13, fontWeight: "600" },
+  grandTotalRow: { marginTop: 6, paddingTop: 6, borderTopWidth: 1, borderTopColor: "#334155" },
+  grandTotalLabel: { color: "#F8FAFC", fontSize: 16, fontWeight: "800" },
+  grandTotalValue: { color: "#34D399", fontSize: 18, fontWeight: "800" },
+  qrSection: { alignItems: "center", marginTop: 12 },
+  qrWrapper: { backgroundColor: "#FFFFFF", padding: 12, borderRadius: 12 },
+  noUpiBox: { backgroundColor: "#0F172A", borderWidth: 1, borderColor: "#F59E0B", borderRadius: 10, padding: 10 },
+  noUpiText: { color: "#FBBF24", fontSize: 12, textAlign: "center" },
+  billActionsCol: { marginTop: 14, gap: 8 },
+  qrToggleBtn: { backgroundColor: "#0F172A", borderWidth: 1, borderColor: "#10B981", paddingVertical: 11, borderRadius: 10, alignItems: "center" },
+  qrToggleText: { color: "#34D399", fontWeight: "800", fontSize: 14 },
+  settleRow: { flexDirection: "row", gap: 8 },
   label: { color: "#CBD5E1", fontSize: 13, fontWeight: "600", marginTop: 10, marginBottom: 6 },
   presetChip: { backgroundColor: "#0F172A", paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, marginRight: 8 },
   presetText: { color: "#34D399", fontWeight: "600", fontSize: 13 },
@@ -465,7 +654,4 @@ const styles = StyleSheet.create({
   priceChip: { backgroundColor: "#0F172A", paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 },
   priceChipActive: { backgroundColor: "#059669" },
   modalFooter: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 18 },
-  qrWrapper: { backgroundColor: "#FFFFFF", padding: 14, borderRadius: 12, marginVertical: 12 },
-  noUpiBox: { backgroundColor: "#0F172A", borderWidth: 1, borderColor: "#F59E0B", borderRadius: 12, padding: 14, marginVertical: 12 },
-  noUpiText: { color: "#FBBF24", fontSize: 13, textAlign: "center", lineHeight: 19 },
 });

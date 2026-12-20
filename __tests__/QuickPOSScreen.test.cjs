@@ -309,6 +309,8 @@ test("virtualizes 100 menu items, isolates modal typing, memoizes MenuCard on ca
   const cardsAfterAdd = root
     .findAllByType("TouchableOpacity")
     .filter((node) => node.props.style && node.props.style.width === "48%");
+  const tappedCardLabel = String(cardsAfterAdd[0].props.children[1].props.children);
+  const rendersBeforeTapByCard = new Map(harness.counts.menuCardRenders);
   const menuCardRendersBeforeTap = harness.counts.totalMenuCardRenders;
 
   act(() => {
@@ -318,11 +320,20 @@ test("virtualizes 100 menu items, isolates modal typing, memoizes MenuCard on ca
     cardsAfterAdd[0].props.onPress();
   });
 
+  // Only the tapped MenuCard re-renders (to update its qty badge); all other mounted MenuCards have 0 extra renders
   assert.equal(
     harness.counts.totalMenuCardRenders - menuCardRendersBeforeTap,
-    0,
-    "Tapping a MenuCard to update cart must not re-render MenuCard items"
+    2,
+    "Only the tapped MenuCard should re-render once per tap to update its qty badge"
   );
+  for (const [label, renderCount] of harness.counts.menuCardRenders.entries()) {
+    const delta = renderCount - (rendersBeforeTapByCard.get(label) || 0);
+    if (label === tappedCardLabel) {
+      assert.equal(delta, 2, "Tapped MenuCard should re-render once per quantity increment");
+    } else {
+      assert.equal(delta, 0, `Untapped MenuCard (${label}) must not re-render when cart updates`);
+    }
+  }
   assert.equal(
     harness.counts.buildUpiUriCalls,
     0,
@@ -339,16 +350,35 @@ test("virtualizes 100 menu items, isolates modal typing, memoizes MenuCard on ca
   assert.ok(screenText.includes("T1 • 2 items (incl. 5% GST)"), `Expected cart label in: ${screenText}`);
   assert.ok(screenText.includes("₹105.00"), `Expected grand total ₹105.00 in: ${screenText}`);
 
-  // 4. Open BillModal with upi_id set and assert buildUpiUri and QRCode render only while visible
+  // 4. Open BillModal with upi_id set and assert buildUpiUri and QRCode render only when QR is toggled visible
   const billBtn = root
     .findAllByType("TouchableOpacity")
-    .find((node) => getTextContent(node).includes("Bill & UPI QR"));
-  assert.ok(billBtn, "Expected 'Bill & UPI QR' button");
+    .find((node) => getTextContent(node).includes("View Bill"));
+  assert.ok(billBtn, "Expected 'View Bill' button");
 
   act(() => {
     billBtn.props.onPress();
   });
 
+  // QR is hidden by default in itemized bill review
+  assert.equal(harness.counts.buildUpiUriCalls, 0);
+  assert.equal(harness.counts.qrCodeRenders, 0);
+
+  const screenRendersBeforeQrToggle = harness.counts.screenRenders;
+  const showQrBtn = root
+    .findAllByType("TouchableOpacity")
+    .find((node) => getTextContent(node).includes("Show UPI QR Code"));
+  assert.ok(showQrBtn, "Expected 'Show UPI QR Code' toggle button");
+
+  act(() => {
+    showQrBtn.props.onPress();
+  });
+
+  assert.equal(
+    harness.counts.screenRenders - screenRendersBeforeQrToggle,
+    0,
+    "Toggling QR visibility inside BillModal must not re-render QuickPOSScreen"
+  );
   assert.equal(harness.counts.buildUpiUriCalls, 1);
   assert.equal(harness.counts.qrCodeRenders, 1);
   assert.equal(root.findAllByType("QRCode").length, 1);
@@ -356,11 +386,12 @@ test("virtualizes 100 menu items, isolates modal typing, memoizes MenuCard on ca
   assert.ok(harness.lastQrValues[0].includes("am=105.00"));
 
   // Settle order (closes BillModal)
-  const paidUpiBtn = root
+  const settleUpiBtn = root
     .findAllByType("TouchableOpacity")
-    .find((node) => getTextContent(node).includes("Paid UPI"));
+    .find((node) => getTextContent(node).includes("Settle UPI"));
+  assert.ok(settleUpiBtn, "Expected 'Settle UPI' button");
   act(() => {
-    paidUpiBtn.props.onPress();
+    settleUpiBtn.props.onPress();
   });
 
   assert.equal(harness.dbRuns.length, 1);
@@ -381,7 +412,7 @@ test("virtualizes 100 menu items, isolates modal typing, memoizes MenuCard on ca
   });
 });
 
-test("handles empty upi_id fallback and empty menu state parity", () => {
+test("handles empty upi_id fallback, per-table carts, and itemized stepper parity", () => {
   const harness = createHarness({
     menuItems: makeMenuItems(3),
     settings: {
@@ -406,15 +437,39 @@ test("handles empty upi_id fallback and empty menu state parity", () => {
     .filter((node) => node.props.style && node.props.style.width === "48%");
   assert.equal(cards.length, 3);
 
-  // Tap first card and open BillModal with empty upi_id
+  // Tap first card on T1, switch to T2, verify T2 has empty cart and T1 stays occupied
   act(() => {
     cards[0].props.onPress();
   });
+  const t2Chip = root
+    .findAllByType("TouchableOpacity")
+    .find((node) => getTextContent(node).trim() === "T2");
+  assert.ok(t2Chip, "Expected T2 chip");
+  act(() => {
+    t2Chip.props.onPress();
+  });
+  assert.ok(getTextContent(root).includes("T1 (1)"), "Expected T1 chip to keep occupied count");
+  assert.ok(!getTextContent(root).includes("View Bill"), "Expected T2 cart bar to be hidden when empty");
+
+  // Switch back to T1 and open BillModal with empty upi_id
+  const t1Chip = root
+    .findAllByType("TouchableOpacity")
+    .find((node) => getTextContent(node).includes("T1 (1)"));
+  act(() => {
+    t1Chip.props.onPress();
+  });
   const billBtn = root
     .findAllByType("TouchableOpacity")
-    .find((node) => getTextContent(node).includes("Bill & UPI QR"));
+    .find((node) => getTextContent(node).includes("View Bill"));
   act(() => {
     billBtn.props.onPress();
+  });
+
+  const showQrBtn = root
+    .findAllByType("TouchableOpacity")
+    .find((node) => getTextContent(node).includes("Show UPI QR Code"));
+  act(() => {
+    showQrBtn.props.onPress();
   });
 
   assert.equal(harness.counts.buildUpiUriCalls, 0);
@@ -422,7 +477,7 @@ test("handles empty upi_id fallback and empty menu state parity", () => {
 
   const noUpiBtn = root
     .findAllByType("TouchableOpacity")
-    .find((node) => getTextContent(node).includes("No UPI ID configured yet"));
+    .find((node) => getTextContent(node).includes("No UPI ID set yet"));
   assert.ok(noUpiBtn, "Expected noUpiBox when upi_id is empty");
 
   act(() => {

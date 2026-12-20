@@ -1,7 +1,11 @@
 import React, { useCallback, useState } from "react";
-import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
+import { ActionButton } from "../components/ui/ActionButton";
+import { FormTextInput } from "../components/ui/FormTextInput";
+import { SelectableChip } from "../components/ui/SelectableChip";
+import { THEME } from "../constants/theme";
 import { getSettings, saveSettings } from "../lib/db";
 
 const GST_OPTIONS = [0, 5, 12, 18];
@@ -52,19 +56,15 @@ export default function SetupScreen() {
 
         <View style={styles.card}>
           <Text style={styles.label}>Restaurant / Stall Name</Text>
-          <TextInput
-            style={styles.input}
+          <FormTextInput
             placeholder="e.g., Spice Corner Cafe"
-            placeholderTextColor="#64748B"
             value={restaurantName}
             onChangeText={setRestaurantName}
           />
 
           <Text style={styles.label}>Merchant UPI ID (for Dynamic QR Codes)</Text>
-          <TextInput
-            style={styles.input}
+          <FormTextInput
             placeholder="e.g., yourname@okicici or 9876543210@paytm"
-            placeholderTextColor="#64748B"
             autoCapitalize="none"
             keyboardType="email-address"
             value={upiId}
@@ -75,32 +75,33 @@ export default function SetupScreen() {
           <Text style={styles.label}>Default GST Rate (%)</Text>
           <View style={styles.chipRow}>
             {GST_OPTIONS.map((rate) => (
-              <TouchableOpacity
+              <SelectableChip
                 key={rate}
-                style={[styles.chip, gstRate === rate && styles.chipActive]}
+                label={rate === 0 ? "No GST (0%)" : `${rate}%`}
+                selected={gstRate === rate}
                 onPress={() => setGstRate(rate)}
-              >
-                <Text style={styles.chipText}>{rate === 0 ? "No GST (0%)" : `${rate}%`}</Text>
-              </TouchableOpacity>
+                surface="card"
+                textStyle={styles.chipText}
+              />
             ))}
           </View>
 
           <Text style={styles.label}>Number of Dining Tables (+ Parcel)</Text>
           <View style={styles.chipRow}>
             {TABLE_COUNTS.map((cnt) => (
-              <TouchableOpacity
+              <SelectableChip
                 key={cnt}
-                style={[styles.chip, parsedTables === cnt && styles.chipActive]}
+                label={`${cnt} Tables`}
+                selected={parsedTables === cnt}
                 onPress={() => setTableCountInput(String(cnt))}
-              >
-                <Text style={styles.chipText}>{cnt} Tables</Text>
-              </TouchableOpacity>
+                surface="card"
+                textStyle={styles.chipText}
+              />
             ))}
           </View>
-          <TextInput
-            style={[styles.input, { marginTop: 10 }]}
+          <FormTextInput
+            style={{ marginTop: 10 }}
             placeholder="Custom table count (0–50, e.g. 15)"
-            placeholderTextColor="#64748B"
             keyboardType="number-pad"
             maxLength={2}
             value={tableCountInput}
@@ -109,26 +110,26 @@ export default function SetupScreen() {
           <Text style={styles.hint}>Enter 0 for Parcel-only counter, or any number up to 50 tables.</Text>
         </View>
 
-        <TouchableOpacity style={styles.saveBtn} onPress={handleSave}>
-          <Text style={styles.saveBtnText}>Save & Start Billing</Text>
-        </TouchableOpacity>
+        <ActionButton
+          label="Save & Start Billing"
+          onPress={handleSave}
+          style={styles.saveBtn}
+          textStyle={styles.saveBtnText}
+        />
       </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#0B1120", paddingHorizontal: 18 },
-  title: { color: "#F8FAFC", fontSize: 22, fontWeight: "800" },
-  subtitle: { color: "#10B981", fontSize: 12, marginBottom: 16 },
-  card: { backgroundColor: "#1E293B", padding: 18, borderRadius: 14, marginBottom: 16 },
-  label: { color: "#CBD5E1", fontSize: 13, fontWeight: "700", marginTop: 14, marginBottom: 6 },
-  hint: { color: "#94A3B8", fontSize: 11, marginTop: 4 },
-  input: { backgroundColor: "#0F172A", color: "#F8FAFC", borderRadius: 10, padding: 12, fontSize: 15 },
+  container: { flex: 1, backgroundColor: THEME.surface.screen, paddingHorizontal: 18 },
+  title: { color: THEME.text.primary, fontSize: 22, fontWeight: "800" },
+  subtitle: { color: THEME.text.accent, fontSize: 12, marginBottom: 16 },
+  card: { backgroundColor: THEME.surface.card, padding: 18, borderRadius: 14, marginBottom: 16 },
+  label: { color: THEME.text.secondary, fontSize: 13, fontWeight: "700", marginTop: 14, marginBottom: 6 },
+  hint: { color: THEME.text.muted, fontSize: 11, marginTop: 4 },
   chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 },
-  chip: { backgroundColor: "#0F172A", paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10 },
-  chipActive: { backgroundColor: "#059669" },
-  chipText: { color: "#F8FAFC", fontWeight: "700", fontSize: 13 },
-  saveBtn: { backgroundColor: "#10B981", padding: 16, borderRadius: 12, alignItems: "center" },
-  saveBtnText: { color: "#052E16", fontWeight: "800", fontSize: 16 },
+  chipText: { fontSize: 13 },
+  saveBtn: { padding: 16, borderRadius: 12 },
+  saveBtnText: { fontSize: 16 },
 });

@@ -2,8 +2,11 @@ import React, { useCallback, useState } from "react";
 import { Alert, Modal, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect } from "expo-router";
-import * as FileSystem from "expo-file-system";
+import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
+import { ActionButton } from "../components/ui/ActionButton";
+import { SelectableChip } from "../components/ui/SelectableChip";
+import { THEME } from "../constants/theme";
 import {
   AnalyticsPeriod,
   db,
@@ -117,18 +120,17 @@ export default function AnalyticsScreen() {
         <Text style={styles.subtitle}>100% Offline • Zero Cloud Latency</Text>
 
         <View style={styles.segmentRow}>
-          {PERIODS.map((p) => {
-            const active = period === p.key;
-            return (
-              <TouchableOpacity
-                key={p.key}
-                style={[styles.segmentBtn, active && styles.segmentBtnActive]}
-                onPress={() => handlePeriodChange(p.key)}
-              >
-                <Text style={[styles.segmentText, active && styles.segmentTextActive]}>{p.label}</Text>
-              </TouchableOpacity>
-            );
-          })}
+          {PERIODS.map((p) => (
+            <SelectableChip
+              key={p.key}
+              label={p.label}
+              selected={period === p.key}
+              onPress={() => handlePeriodChange(p.key)}
+              surface="card"
+              style={styles.segmentBtn}
+              textStyle={styles.segmentText}
+            />
+          ))}
         </View>
 
         <View style={styles.card}>
@@ -142,11 +144,11 @@ export default function AnalyticsScreen() {
         <View style={styles.row}>
           <View style={[styles.card, { flex: 1 }]}>
             <Text style={styles.cardLabel}>UPI Payments</Text>
-            <Text style={[styles.midValue, { color: "#34D399" }]}>₹{stats.upiTotal.toFixed(2)}</Text>
+            <Text style={[styles.midValue, { color: THEME.text.accentLight }]}>₹{stats.upiTotal.toFixed(2)}</Text>
           </View>
           <View style={[styles.card, { flex: 1 }]}>
             <Text style={styles.cardLabel}>Cash Drawer</Text>
-            <Text style={[styles.midValue, { color: "#FBBF24" }]}>₹{stats.cashTotal.toFixed(2)}</Text>
+            <Text style={[styles.midValue, { color: THEME.text.warning }]}>₹{stats.cashTotal.toFixed(2)}</Text>
           </View>
         </View>
 
@@ -185,7 +187,7 @@ export default function AnalyticsScreen() {
                 </View>
                 <View style={{ alignItems: "flex-end" }}>
                   <Text style={styles.billTotal}>₹{bill.total.toFixed(2)}</Text>
-                  <Text style={[styles.billMode, { color: bill.payment_mode === "UPI" ? "#34D399" : "#FBBF24" }]}>
+                  <Text style={[styles.billMode, { color: bill.payment_mode === "UPI" ? THEME.text.accentLight : THEME.text.warning }]}>
                     {bill.payment_mode}
                   </Text>
                 </View>
@@ -194,9 +196,7 @@ export default function AnalyticsScreen() {
           )}
         </View>
 
-        <TouchableOpacity style={styles.exportBtn} onPress={exportCsv}>
-          <Text style={styles.exportText}>Export Sales CSV</Text>
-        </TouchableOpacity>
+        <ActionButton label="Export Sales CSV" onPress={exportCsv} style={styles.exportBtn} />
       </ScrollView>
 
       <Modal visible={selectedBill !== null} animationType="slide" transparent>
@@ -209,7 +209,12 @@ export default function AnalyticsScreen() {
                     <Text style={styles.modalTitle}>Bill #{selectedBill.id} • {selectedBill.table_label}</Text>
                     <Text style={styles.billMeta}>{selectedBill.created_at}</Text>
                   </View>
-                  <TouchableOpacity style={styles.closeBtn} onPress={() => setSelectedBill(null)}>
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel="Close bill details"
+                    style={styles.closeBtn}
+                    onPress={() => setSelectedBill(null)}
+                  >
                     <Text style={styles.btnText}>✕</Text>
                   </TouchableOpacity>
                 </View>
@@ -233,10 +238,17 @@ export default function AnalyticsScreen() {
                 </View>
 
                 <View style={styles.modalActions}>
-                  <TouchableOpacity style={[styles.voidBtn, { flex: 1 }]} onPress={handleVoidBill}>
-                    <Text style={styles.btnText}>Void Bill</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={[styles.shareBtn, { flex: 1 }]} onPress={handleSharePastBill}>
+                  <ActionButton
+                    variant="danger"
+                    label="Void Bill"
+                    onPress={handleVoidBill}
+                    style={styles.voidBtn}
+                  />
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    style={[styles.shareBtn, { flex: 1 }]}
+                    onPress={handleSharePastBill}
+                  >
                     <Text style={styles.shareBtnText}>Share Receipt</Text>
                   </TouchableOpacity>
                 </View>
@@ -250,46 +262,43 @@ export default function AnalyticsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#0B1120", paddingHorizontal: 18 },
-  title: { color: "#F8FAFC", fontSize: 22, fontWeight: "800" },
-  subtitle: { color: "#10B981", fontSize: 12, marginBottom: 14 },
-  segmentRow: { flexDirection: "row", backgroundColor: "#1E293B", borderRadius: 12, padding: 4, marginBottom: 14, gap: 4 },
-  segmentBtn: { flex: 1, paddingVertical: 10, borderRadius: 9, alignItems: "center" },
-  segmentBtnActive: { backgroundColor: "#059669" },
-  segmentText: { color: "#94A3B8", fontWeight: "700", fontSize: 13 },
-  segmentTextActive: { color: "#F8FAFC" },
-  card: { backgroundColor: "#1E293B", padding: 18, borderRadius: 14, marginBottom: 12 },
+  container: { flex: 1, backgroundColor: THEME.surface.screen, paddingHorizontal: 18 },
+  title: { color: THEME.text.primary, fontSize: 22, fontWeight: "800" },
+  subtitle: { color: THEME.text.accent, fontSize: 12, marginBottom: 14 },
+  segmentRow: { flexDirection: "row", backgroundColor: THEME.surface.card, borderRadius: 12, padding: 4, marginBottom: 14, gap: 4 },
+  segmentBtn: { flex: 1, paddingHorizontal: 8, paddingVertical: 10, borderRadius: 9, alignItems: "center" },
+  segmentText: { fontWeight: "700", fontSize: 13 },
+  card: { backgroundColor: THEME.surface.card, padding: 18, borderRadius: 14, marginBottom: 12 },
   row: { flexDirection: "row", gap: 12 },
-  cardLabel: { color: "#94A3B8", fontSize: 13, fontWeight: "600" },
-  bigValue: { color: "#F8FAFC", fontSize: 32, fontWeight: "800", marginTop: 6 },
+  cardLabel: { color: THEME.text.muted, fontSize: 13, fontWeight: "600" },
+  bigValue: { color: THEME.text.primary, fontSize: 32, fontWeight: "800", marginTop: 6 },
   midValue: { fontSize: 22, fontWeight: "800", marginTop: 6 },
-  meta: { color: "#CBD5E1", fontSize: 13, marginTop: 4 },
-  sectionTitle: { color: "#F8FAFC", fontSize: 16, fontWeight: "800", marginBottom: 10 },
-  emptyText: { color: "#94A3B8", fontSize: 13, lineHeight: 19 },
-  dishRow: { flexDirection: "row", alignItems: "center", paddingVertical: 10, borderTopWidth: 1, borderTopColor: "#0F172A" },
-  rankBadge: { backgroundColor: "#0F172A", borderRadius: 8, width: 32, height: 32, alignItems: "center", justifyContent: "center" },
-  rankText: { color: "#34D399", fontWeight: "800", fontSize: 12 },
-  dishName: { color: "#F8FAFC", fontSize: 15, fontWeight: "700" },
-  dishMeta: { color: "#94A3B8", fontSize: 12, marginTop: 2 },
-  dishRevenue: { color: "#34D399", fontSize: 15, fontWeight: "800" },
-  billRow: { flexDirection: "row", alignItems: "center", paddingVertical: 11, borderTopWidth: 1, borderTopColor: "#0F172A" },
-  billTitle: { color: "#F8FAFC", fontSize: 14, fontWeight: "700" },
-  billMeta: { color: "#94A3B8", fontSize: 11, marginTop: 2 },
-  billTotal: { color: "#F8FAFC", fontSize: 15, fontWeight: "800" },
+  meta: { color: THEME.text.secondary, fontSize: 13, marginTop: 4 },
+  sectionTitle: { color: THEME.text.primary, fontSize: 16, fontWeight: "800", marginBottom: 10 },
+  emptyText: { color: THEME.text.muted, fontSize: 13, lineHeight: 19 },
+  dishRow: { flexDirection: "row", alignItems: "center", paddingVertical: 10, borderTopWidth: 1, borderTopColor: THEME.surface.input },
+  rankBadge: { backgroundColor: THEME.surface.input, borderRadius: 8, width: 32, height: 32, alignItems: "center", justifyContent: "center" },
+  rankText: { color: THEME.text.accentLight, fontWeight: "800", fontSize: 12 },
+  dishName: { color: THEME.text.primary, fontSize: 15, fontWeight: "700" },
+  dishMeta: { color: THEME.text.muted, fontSize: 12, marginTop: 2 },
+  dishRevenue: { color: THEME.text.accentLight, fontSize: 15, fontWeight: "800" },
+  billRow: { flexDirection: "row", alignItems: "center", paddingVertical: 11, borderTopWidth: 1, borderTopColor: THEME.surface.input },
+  billTitle: { color: THEME.text.primary, fontSize: 14, fontWeight: "700" },
+  billMeta: { color: THEME.text.muted, fontSize: 11, marginTop: 2 },
+  billTotal: { color: THEME.text.primary, fontSize: 15, fontWeight: "800" },
   billMode: { fontSize: 11, fontWeight: "700", marginTop: 2 },
-  exportBtn: { backgroundColor: "#10B981", padding: 15, borderRadius: 12, alignItems: "center", marginTop: 6 },
-  exportText: { color: "#052E16", fontWeight: "800", fontSize: 15 },
-  modalBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.78)", justifyContent: "center", padding: 16 },
-  modalCard: { backgroundColor: "#1E293B", borderRadius: 16, padding: 18, maxHeight: "88%" },
+  exportBtn: { padding: 15, borderRadius: 12, marginTop: 6 },
+  modalBackdrop: { flex: 1, backgroundColor: THEME.surface.backdrop, justifyContent: "center", padding: 16 },
+  modalCard: { backgroundColor: THEME.surface.card, borderRadius: 16, padding: 18, maxHeight: "88%" },
   modalHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 10 },
-  modalTitle: { color: "#F8FAFC", fontSize: 18, fontWeight: "800" },
-  closeBtn: { backgroundColor: "#334155", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
-  itemsBox: { maxHeight: 220, borderTopWidth: 1, borderBottomWidth: 1, borderColor: "#334155", marginVertical: 6 },
+  modalTitle: { color: THEME.text.primary, fontSize: 18, fontWeight: "800" },
+  closeBtn: { backgroundColor: THEME.action.secondary.background, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
+  itemsBox: { maxHeight: 220, borderTopWidth: 1, borderBottomWidth: 1, borderColor: THEME.border.dashed, marginVertical: 6 },
   totalSummary: { marginTop: 8, gap: 4 },
-  modalTotal: { color: "#34D399", fontSize: 17, fontWeight: "800" },
+  modalTotal: { color: THEME.text.accentLight, fontSize: 17, fontWeight: "800" },
   modalActions: { flexDirection: "row", gap: 8, marginTop: 14 },
-  voidBtn: { backgroundColor: "#991B1B", paddingVertical: 12, borderRadius: 10, alignItems: "center" },
-  shareBtn: { backgroundColor: "#0F172A", borderWidth: 1, borderColor: "#38BDF8", paddingVertical: 12, borderRadius: 10, alignItems: "center" },
-  shareBtnText: { color: "#38BDF8", fontWeight: "800", fontSize: 14 },
-  btnText: { color: "#F8FAFC", fontWeight: "700" },
+  voidBtn: { flex: 1, paddingVertical: 12, borderRadius: 10 },
+  shareBtn: { backgroundColor: THEME.surface.input, borderWidth: 1, borderColor: THEME.border.info, paddingVertical: 12, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  shareBtnText: { color: THEME.text.info, fontWeight: "800", fontSize: 14 },
+  btnText: { color: THEME.action.secondary.foreground, fontWeight: "700" },
 });

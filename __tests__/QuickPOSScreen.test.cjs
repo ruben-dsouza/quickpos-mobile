@@ -35,6 +35,11 @@ function createHarness({ menuItems, settings }) {
   let currentMenu = [...menuItems];
   let currentSettings = { ...settings };
   const addedMenuItems = [];
+  const updatedMenuItems = [];
+  const deletedMenuItemIds = [];
+  const openCarts = {};
+  const savedCartCalls = [];
+  const alertCalls = [];
   const dbRuns = [];
   const routerCalls = { push: [], replace: [] };
   const lastQrValues = [];
@@ -47,6 +52,11 @@ function createHarness({ menuItems, settings }) {
   const mockReactNative = {
     Platform: { OS: "android" },
     StatusBar: { currentHeight: 24 },
+    Alert: {
+      alert: (title, message, buttons) => {
+        alertCalls.push({ title, message, buttons });
+      },
+    },
     StyleSheet: { create: (styles) => styles },
     View: (props) => React.createElement("View", props, props.children),
     Text: (props) => React.createElement("Text", props, props.children),
@@ -70,10 +80,16 @@ function createHarness({ menuItems, settings }) {
         numColumns = 1,
         initialNumToRender = 10,
         ListEmptyComponent,
+        ListFooterComponent,
         columnWrapperStyle,
         contentContainerStyle,
         style,
       } = props;
+
+      const footer =
+        typeof ListFooterComponent === "function"
+          ? React.createElement(ListFooterComponent)
+          : ListFooterComponent || null;
 
       if (!data.length) {
         const empty =
@@ -83,7 +99,8 @@ function createHarness({ menuItems, settings }) {
         return React.createElement(
           "FlatList",
           { style, contentContainerStyle, numColumns, columnWrapperStyle },
-          empty
+          empty,
+          footer
         );
       }
 
@@ -108,7 +125,8 @@ function createHarness({ menuItems, settings }) {
       return React.createElement(
         "FlatList",
         { style, contentContainerStyle, numColumns, columnWrapperStyle, mountedItemCount: visibleItems.length },
-        rows
+        rows,
+        footer
       );
     },
   };
@@ -150,6 +168,23 @@ function createHarness({ menuItems, settings }) {
       addedMenuItems.push(item);
       currentMenu = [{ id: currentMenu.length + 1, ...item }, ...currentMenu];
     },
+    updateMenuItem: (item) => {
+      updatedMenuItems.push(item);
+      currentMenu = currentMenu.map((m) => (m.id === item.id ? item : m));
+    },
+    deleteMenuItem: (id) => {
+      deletedMenuItemIds.push(id);
+      currentMenu = currentMenu.filter((m) => m.id !== id);
+    },
+    loadOpenCarts: () => ({ ...openCarts }),
+    saveOpenCart: (tableLabel, entries) => {
+      savedCartCalls.push({ tableLabel, entries });
+      if (!entries || entries.length === 0) {
+        delete openCarts[tableLabel];
+      } else {
+        openCarts[tableLabel] = entries;
+      }
+    },
     getTodayAnalytics: () => ({ summary: { revenue: 500, orders: 4 }, split: [] }),
   };
 
@@ -159,6 +194,7 @@ function createHarness({ menuItems, settings }) {
   upiMod._compile(upiTranspiled, realUpiPath);
 
   const spiedUpi = {
+    isValidUpiId: (upiId) => upiMod.exports.isValidUpiId(upiId),
     buildUpiUri: (params) => {
       counts.buildUpiUriCalls += 1;
       return upiMod.exports.buildUpiUri(params);
@@ -200,6 +236,10 @@ function createHarness({ menuItems, settings }) {
     QuickPOSScreen: exportsObj.default,
     counts,
     addedMenuItems,
+    updatedMenuItems,
+    deletedMenuItemIds,
+    savedCartCalls,
+    alertCalls,
     dbRuns,
     routerCalls,
     lastQrValues,
@@ -265,8 +305,8 @@ test("virtualizes 100 menu items, isolates modal typing, memoizes MenuCard on ca
   // 2. Open AddDishModal and type 10 characters into TextInput
   const addMenuBtn = root
     .findAllByType("TouchableOpacity")
-    .find((node) => getTextContent(node).includes("+ Add to Menu"));
-  assert.ok(addMenuBtn, "Expected '+ Add to Menu' button");
+    .find((node) => getTextContent(node).includes("+ Add Dish"));
+  assert.ok(addMenuBtn, "Expected '+ Add Dish' button");
 
   act(() => {
     addMenuBtn.props.onPress();
@@ -275,7 +315,10 @@ test("virtualizes 100 menu items, isolates modal typing, memoizes MenuCard on ca
   const screenRendersBeforeTyping = harness.counts.screenRenders;
   const menuCardRendersBeforeTyping = harness.counts.totalMenuCardRenders;
 
-  const textInput = root.findByType("TextInput");
+  const textInput = root
+    .findAllByType("TextInput")
+    .find((node) => node.props.placeholder && node.props.placeholder.includes("Dish Name"));
+  assert.ok(textInput, "Expected dish name TextInput");
   const typedText = "PaneerRoll";
   assert.equal(typedText.length, 10);
 
@@ -299,14 +342,18 @@ test("virtualizes 100 menu items, isolates modal typing, memoizes MenuCard on ca
   // Submit new dish and verify it persists and resets input
   const submitDishBtn = root
     .findAllByType("TouchableOpacity")
-    .find((node) => getTextContent(node).includes("Add to Menu List"));
+    .find((node) => getTextContent(node).trim() === "✓ Add");
+  assert.ok(submitDishBtn, "Expected '✓ Add' submit button");
   act(() => {
     submitDishBtn.props.onPress();
   });
   assert.equal(harness.addedMenuItems.length, 1);
   assert.equal(harness.addedMenuItems[0].name, "PaneerRoll");
   assert.equal(harness.addedMenuItems[0].price, 50);
-  assert.equal(root.findByType("TextInput").props.value, "");
+  const dishNameInputAfterSubmit = root
+    .findAllByType("TextInput")
+    .find((node) => node.props.placeholder && node.props.placeholder.includes("Dish Name"));
+  assert.equal(dishNameInputAfterSubmit.props.value, "");
 
   // 3. Tap a MenuCard to increment cart and assert other MenuCards record 0 extra renders & buildUpiUri stays at 0
   const cardsAfterAdd = root
@@ -517,6 +564,113 @@ test("renders ListEmptyComponent when menu is empty", () => {
 
   const screenText = getTextContent(renderer.root);
   assert.ok(screenText.includes("No menu items yet"));
+
+  act(() => {
+    renderer.unmount();
+  });
+});
+
+test("supports search/category filtering, open cart persistence, edit/delete dish, and invalid UPI validation", () => {
+  const harness = createHarness({
+    menuItems: [
+      { id: 1, name: "Masala Chai", price: 20, cost: 8, category: "Beverages", emoji: "☕", is_veg: 1 },
+      { id: 2, name: "Masala Dosa", price: 70, cost: 28, category: "Mains", emoji: "🫓", is_veg: 1 },
+    ],
+    settings: {
+      restaurant_name: "Corner Tea",
+      upi_id: "invalid-upi",
+      gst_rate: 5,
+      table_count: 2,
+      is_configured: 1,
+    },
+  });
+
+  let renderer;
+  act(() => {
+    renderer = TestRenderer.create(React.createElement(harness.QuickPOSScreen));
+  });
+
+  const root = renderer.root;
+
+  // Filter by search query
+  const searchInput = root
+    .findAllByType("TextInput")
+    .find((node) => node.props.placeholder === "Search dishes...");
+  assert.ok(searchInput, "Expected search TextInput");
+
+  act(() => {
+    searchInput.props.onChangeText("Dosa");
+  });
+  let cards = root
+    .findAllByType("TouchableOpacity")
+    .filter((node) => node.props.style && node.props.style.width === "48%");
+  assert.equal(cards.length, 1);
+  assert.ok(getTextContent(cards[0]).includes("Masala Dosa"));
+
+  // No matching dishes empty state
+  act(() => {
+    searchInput.props.onChangeText("NonExistentDish");
+  });
+  assert.ok(getTextContent(root).includes("No matching dishes"));
+
+  // Clear search and tap card -> persists open cart
+  act(() => {
+    searchInput.props.onChangeText("");
+  });
+  cards = root
+    .findAllByType("TouchableOpacity")
+    .filter((node) => node.props.style && node.props.style.width === "48%");
+  assert.equal(cards.length, 2);
+
+  act(() => {
+    cards[0].props.onPress();
+  });
+  assert.equal(harness.savedCartCalls.length, 1);
+  assert.equal(harness.savedCartCalls[0].tableLabel, "T1");
+  assert.equal(harness.savedCartCalls[0].entries[0].qty, 1);
+
+  // Invalid UPI ID shows validation error in BillModal when QR toggled
+  const billBtn = root
+    .findAllByType("TouchableOpacity")
+    .find((node) => getTextContent(node).includes("View Bill"));
+  act(() => {
+    billBtn.props.onPress();
+  });
+  const showQrBtn = root
+    .findAllByType("TouchableOpacity")
+    .find((node) => getTextContent(node).includes("Show UPI QR Code"));
+  act(() => {
+    showQrBtn.props.onPress();
+  });
+  assert.equal(harness.counts.buildUpiUriCalls, 0);
+  assert.ok(getTextContent(root).includes("Invalid UPI ID format. Tap to fix in Setup."));
+
+  const closeBillBtn = root
+    .findAllByType("TouchableOpacity")
+    .find((node) => getTextContent(node).trim() === "✕");
+  act(() => {
+    closeBillBtn.props.onPress();
+  });
+
+  // Long-press dish card opens edit modal, updates dish, and supports delete confirmation
+  act(() => {
+    cards[0].props.onLongPress();
+  });
+  assert.ok(getTextContent(root).includes('Edit "Masala Chai"'));
+
+  const deleteBtn = root
+    .findAllByType("TouchableOpacity")
+    .find((node) => getTextContent(node).trim() === "Delete");
+  assert.ok(deleteBtn, "Expected Delete button in edit mode");
+  act(() => {
+    deleteBtn.props.onPress();
+  });
+  assert.equal(harness.alertCalls.length, 1);
+  const confirmDelete = harness.alertCalls[0].buttons.find((b) => b.text === "Delete");
+  act(() => {
+    confirmDelete.onPress();
+  });
+  assert.deepEqual(harness.deletedMenuItemIds, [1]);
 
   act(() => {
     renderer.unmount();

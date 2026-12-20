@@ -113,7 +113,7 @@ export default function AnalyticsScreen() {
   return (
     <View style={[styles.container, { paddingTop: Math.max(insets.top, 28) + 12 }]}>
       <ScrollView contentContainerStyle={{ paddingBottom: 28 }} showsVerticalScrollIndicator={false}>
-        <Text style={styles.title}>Local SQLite Analytics</Text>
+        <Text style={styles.title} accessibilityRole="header">Local SQLite Analytics</Text>
         <Text style={styles.subtitle}>100% Offline • Zero Cloud Latency</Text>
 
         <View style={styles.segmentRow}>
@@ -124,6 +124,9 @@ export default function AnalyticsScreen() {
                 key={p.key}
                 style={[styles.segmentBtn, active && styles.segmentBtnActive]}
                 onPress={() => handlePeriodChange(p.key)}
+                accessibilityRole="button"
+                accessibilityLabel={p.label}
+                accessibilityState={{ selected: active }}
               >
                 <Text style={[styles.segmentText, active && styles.segmentTextActive]}>{p.label}</Text>
               </TouchableOpacity>
@@ -151,7 +154,7 @@ export default function AnalyticsScreen() {
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Most Sold Dishes ({activeMeta.label})</Text>
+          <Text style={styles.sectionTitle} accessibilityRole="header">Most Sold Dishes ({activeMeta.label})</Text>
           {stats.topDishes.length === 0 ? (
             <Text style={styles.emptyText}>
               No dish sales recorded for {activeMeta.label.toLowerCase()} yet. Settle a new bill to populate this leaderboard.
@@ -173,12 +176,20 @@ export default function AnalyticsScreen() {
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Recent Bills ({activeMeta.label})</Text>
+          <Text style={styles.sectionTitle} accessibilityRole="header">Recent Bills ({activeMeta.label})</Text>
           {recentBills.length === 0 ? (
             <Text style={styles.emptyText}>No settled bills for {activeMeta.label.toLowerCase()} yet.</Text>
           ) : (
             recentBills.map((bill) => (
-              <TouchableOpacity key={bill.id} style={styles.billRow} onPress={() => openBillDetail(bill)}>
+              <TouchableOpacity
+                key={bill.id}
+                style={styles.billRow}
+                onPress={() => openBillDetail(bill)}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel={`Bill #${bill.id}, ${bill.table_label}, ₹${bill.total.toFixed(2)}, paid by ${bill.payment_mode}`}
+                accessibilityHint="Opens bill details"
+              >
                 <View style={{ flex: 1 }}>
                   <Text style={styles.billTitle}>#{bill.id} • {bill.table_label}</Text>
                   <Text style={styles.billMeta}>{bill.created_at}</Text>
@@ -194,7 +205,12 @@ export default function AnalyticsScreen() {
           )}
         </View>
 
-        <TouchableOpacity style={styles.exportBtn} onPress={exportCsv}>
+        <TouchableOpacity
+          style={styles.exportBtn}
+          onPress={exportCsv}
+          accessibilityRole="button"
+          accessibilityLabel="Export Sales CSV"
+        >
           <Text style={styles.exportText}>Export Sales CSV</Text>
         </TouchableOpacity>
       </ScrollView>
@@ -206,10 +222,15 @@ export default function AnalyticsScreen() {
               <>
                 <View style={styles.modalHeader}>
                   <View>
-                    <Text style={styles.modalTitle}>Bill #{selectedBill.id} • {selectedBill.table_label}</Text>
+                    <Text style={styles.modalTitle} accessibilityRole="header">Bill #{selectedBill.id} • {selectedBill.table_label}</Text>
                     <Text style={styles.billMeta}>{selectedBill.created_at}</Text>
                   </View>
-                  <TouchableOpacity style={styles.closeBtn} onPress={() => setSelectedBill(null)}>
+                  <TouchableOpacity
+                    style={styles.closeBtn}
+                    onPress={() => setSelectedBill(null)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Close bill details"
+                  >
                     <Text style={styles.btnText}>✕</Text>
                   </TouchableOpacity>
                 </View>
@@ -233,10 +254,20 @@ export default function AnalyticsScreen() {
                 </View>
 
                 <View style={styles.modalActions}>
-                  <TouchableOpacity style={[styles.voidBtn, { flex: 1 }]} onPress={handleVoidBill}>
+                  <TouchableOpacity
+                    style={[styles.voidBtn, { flex: 1 }]}
+                    onPress={handleVoidBill}
+                    accessibilityRole="button"
+                    accessibilityLabel="Void Bill"
+                  >
                     <Text style={styles.btnText}>Void Bill</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity style={[styles.shareBtn, { flex: 1 }]} onPress={handleSharePastBill}>
+                  <TouchableOpacity
+                    style={[styles.shareBtn, { flex: 1 }]}
+                    onPress={handleSharePastBill}
+                    accessibilityRole="button"
+                    accessibilityLabel="Share Receipt"
+                  >
                     <Text style={styles.shareBtnText}>Share Receipt</Text>
                   </TouchableOpacity>
                 </View>

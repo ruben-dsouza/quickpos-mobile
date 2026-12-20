@@ -23,6 +23,16 @@ import { buildUpiUri, isValidUpiId } from "../lib/upi";
 
 const QUICK_PRICES = [15, 20, 30, 50, 80, 100, 150, 200];
 const EMOJIS = ["☕", "🍔", "🫓", "🍜", "🍛", "🍪", "🍲", "🍹"];
+const EMOJI_LABELS: Record<string, string> = {
+  "☕": "Hot beverage",
+  "🍔": "Burger",
+  "🫓": "Flatbread",
+  "🍜": "Noodles",
+  "🍛": "Curry and rice",
+  "🍪": "Cookie or snack",
+  "🍲": "Soup or stew",
+  "🍹": "Cold drink",
+};
 const CATEGORIES = ["Menu", "Starters", "Mains", "Beverages", "Desserts"];
 const DISH_PRESETS = [
   { name: "Masala Chai", price: 20, emoji: "☕", veg: 1, category: "Beverages" },
@@ -108,6 +118,8 @@ export default function QuickPOSScreen() {
     });
   }, [menu, searchQuery, selectedCategory]);
 
+  const parsedDishPrice = parseFloat(dishPrice);
+  const isSaveDishInvalid = !dishName.trim() || Number.isNaN(parsedDishPrice) || parsedDishPrice <= 0;
   const activeCart = cartsByTable[selectedTable] ?? [];
 
   const openAddModal = () => {
@@ -247,10 +259,15 @@ export default function QuickPOSScreen() {
     <View style={[styles.container, { paddingTop: Math.max(insets.top, 28) + 12 }]}>
       <View style={styles.header}>
         <View style={{ flex: 1, paddingRight: 8 }}>
-          <Text style={styles.brandTitle} numberOfLines={1}>{settings.restaurant_name}</Text>
+          <Text style={styles.brandTitle} numberOfLines={1} accessibilityRole="header">{settings.restaurant_name}</Text>
           <Text style={styles.subText}>Offline SQLite • Today: ₹{todayRevenue.toFixed(0)}</Text>
         </View>
-        <TouchableOpacity style={styles.addBtn} onPress={openAddModal}>
+        <TouchableOpacity
+          style={styles.addBtn}
+          onPress={openAddModal}
+          accessibilityRole="button"
+          accessibilityLabel="Add Dish"
+        >
           <Text style={styles.addBtnText}>+ Add Dish</Text>
         </TouchableOpacity>
       </View>
@@ -259,6 +276,11 @@ export default function QuickPOSScreen() {
         {tables.map((t) => {
           const tableQty = (cartsByTable[t] ?? []).reduce((s, c) => s + c.qty, 0);
           const isSelected = selectedTable === t;
+          const baseTableLabel = t === "Parcel" ? "Parcel" : `Table ${t.slice(1)}`;
+          const tableAccessibilityLabel =
+            tableQty > 0
+              ? `${baseTableLabel}, ${tableQty} ${tableQty === 1 ? "item" : "items"}`
+              : baseTableLabel;
           return (
             <TouchableOpacity
               key={t}
@@ -268,6 +290,9 @@ export default function QuickPOSScreen() {
                 isSelected && styles.tableChipActive,
               ]}
               onPress={() => setSelectedTable(t)}
+              accessibilityRole="button"
+              accessibilityLabel={tableAccessibilityLabel}
+              accessibilityState={{ selected: isSelected }}
             >
               <Text style={styles.tableText}>
                 {t}{tableQty > 0 ? ` (${tableQty})` : ""}
@@ -285,6 +310,8 @@ export default function QuickPOSScreen() {
             placeholderTextColor="#64748B"
             value={searchQuery}
             onChangeText={setSearchQuery}
+            accessibilityLabel="Search dishes"
+            accessibilityHint="Filter menu items by name"
           />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.catRow}>
             {availableCategories.map((cat) => {
@@ -294,6 +321,9 @@ export default function QuickPOSScreen() {
                   key={cat}
                   style={[styles.catChip, active && styles.catChipActive]}
                   onPress={() => setSelectedCategory(cat)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${cat} category`}
+                  accessibilityState={{ selected: active }}
                 >
                   <Text style={[styles.catText, active && styles.catTextActive]}>{cat}</Text>
                 </TouchableOpacity>
@@ -306,15 +336,20 @@ export default function QuickPOSScreen() {
       <ScrollView style={styles.menuArea} showsVerticalScrollIndicator={false}>
         {menu.length === 0 ? (
           <View style={styles.emptyBox}>
-            <Text style={styles.emptyTitle}>No menu items yet</Text>
+            <Text style={styles.emptyTitle} accessibilityRole="header">No menu items yet</Text>
             <Text style={styles.emptySub}>Tap below to add your dishes and prices in seconds.</Text>
-            <TouchableOpacity style={styles.addBtnLarge} onPress={openAddModal}>
+            <TouchableOpacity
+              style={styles.addBtnLarge}
+              onPress={openAddModal}
+              accessibilityRole="button"
+              accessibilityLabel="Add to Menu"
+            >
               <Text style={styles.addBtnText}>+ Add to Menu</Text>
             </TouchableOpacity>
           </View>
         ) : filteredMenu.length === 0 ? (
           <View style={styles.emptyBox}>
-            <Text style={styles.emptyTitle}>No matching dishes</Text>
+            <Text style={styles.emptyTitle} accessibilityRole="header">No matching dishes</Text>
             <Text style={styles.emptySub}>Try a different search or category filter.</Text>
           </View>
         ) : (
@@ -328,6 +363,10 @@ export default function QuickPOSScreen() {
                   onPress={() => addToCart(item)}
                   onLongPress={() => openEditModal(item)}
                   delayLongPress={320}
+                  accessible={true}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${item.name}, ${item.is_veg ? "Veg" : "Non-veg"}, ₹${item.price}${inCartQty > 0 ? `, ${inCartQty} in cart` : ""}`}
+                  accessibilityHint="Adds item to cart. Long press to edit or delete."
                 >
                   <View style={styles.cardTopRow}>
                     <Text style={styles.emoji}>{item.emoji}</Text>
@@ -361,10 +400,20 @@ export default function QuickPOSScreen() {
             <Text style={styles.cartTotal}>₹{grandTotal.toFixed(2)}</Text>
           </View>
           <View style={styles.cartActions}>
-            <TouchableOpacity style={styles.clearBtn} onPress={clearCurrentTableCart}>
+            <TouchableOpacity
+              style={styles.clearBtn}
+              onPress={clearCurrentTableCart}
+              accessibilityRole="button"
+              accessibilityLabel="Clear cart"
+            >
               <Text style={styles.btnText}>Clear</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.payBtn} onPress={openBillModal}>
+            <TouchableOpacity
+              style={styles.payBtn}
+              onPress={openBillModal}
+              accessibilityRole="button"
+              accessibilityLabel="View Bill"
+            >
               <Text style={styles.btnText}>View Bill</Text>
             </TouchableOpacity>
           </View>
@@ -375,7 +424,7 @@ export default function QuickPOSScreen() {
         <View style={styles.modalBackdrop}>
           <ScrollView contentContainerStyle={styles.modalScrollCenter}>
             <View style={styles.modalCard}>
-              <Text style={styles.modalTitle}>
+              <Text style={styles.modalTitle} accessibilityRole="header">
                 {editingItem ? `Edit "${editingItem.name}"` : `Add Dish to ${settings.restaurant_name}`}
               </Text>
               {!editingItem && (
@@ -393,6 +442,8 @@ export default function QuickPOSScreen() {
                           setIsVeg(p.veg);
                           setDishCategory(p.category);
                         }}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Preset ${p.name}, ${p.veg ? "Veg" : "Non-veg"}, ₹${p.price}`}
                       >
                         <Text style={styles.presetText}>{p.emoji} {p.name} (₹{p.price})</Text>
                       </TouchableOpacity>
@@ -403,7 +454,14 @@ export default function QuickPOSScreen() {
               <Text style={styles.label}>Pick Icon:</Text>
               <View style={styles.rowWrap}>
                 {EMOJIS.map((em) => (
-                  <TouchableOpacity key={em} style={[styles.emojiBtn, dishEmoji === em && styles.emojiBtnActive]} onPress={() => setDishEmoji(em)}>
+                  <TouchableOpacity
+                    key={em}
+                    style={[styles.emojiBtn, dishEmoji === em && styles.emojiBtnActive]}
+                    onPress={() => setDishEmoji(em)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${EMOJI_LABELS[em] ?? "Dish"} icon`}
+                    accessibilityState={{ selected: dishEmoji === em }}
+                  >
                     <Text style={{ fontSize: 22 }}>{em}</Text>
                   </TouchableOpacity>
                 ))}
@@ -411,17 +469,36 @@ export default function QuickPOSScreen() {
               <Text style={styles.label}>Category:</Text>
               <View style={styles.rowWrap}>
                 {CATEGORIES.map((cat) => (
-                  <TouchableOpacity key={cat} style={[styles.priceChip, dishCategory === cat && styles.priceChipActive]} onPress={() => setDishCategory(cat)}>
+                  <TouchableOpacity
+                    key={cat}
+                    style={[styles.priceChip, dishCategory === cat && styles.priceChipActive]}
+                    onPress={() => setDishCategory(cat)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${cat} category`}
+                    accessibilityState={{ selected: dishCategory === cat }}
+                  >
                     <Text style={styles.btnText}>{cat}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
               <Text style={styles.label}>Type:</Text>
               <View style={styles.rowWrap}>
-                <TouchableOpacity style={[styles.priceChip, isVeg === 1 && styles.priceChipActive]} onPress={() => setIsVeg(1)}>
+                <TouchableOpacity
+                  style={[styles.priceChip, isVeg === 1 && styles.priceChipActive]}
+                  onPress={() => setIsVeg(1)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Veg"
+                  accessibilityState={{ selected: isVeg === 1 }}
+                >
                   <Text style={styles.btnText}>🟢 Veg</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={[styles.priceChip, isVeg === 0 && styles.priceChipActive]} onPress={() => setIsVeg(0)}>
+                <TouchableOpacity
+                  style={[styles.priceChip, isVeg === 0 && styles.priceChipActive]}
+                  onPress={() => setIsVeg(0)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Non-Veg"
+                  accessibilityState={{ selected: isVeg === 0 }}
+                >
                   <Text style={styles.btnText}>🔴 Non-Veg</Text>
                 </TouchableOpacity>
               </View>
@@ -431,8 +508,10 @@ export default function QuickPOSScreen() {
                 placeholderTextColor="#64748B"
                 value={dishName}
                 onChangeText={setDishName}
+                accessibilityLabel="Dish Name"
+                accessibilityHint="Enter the dish name, for example Paneer Roll"
               />
-              <Text style={styles.label}>Price (₹):</Text>
+              <Text nativeID="dish-price-label" style={styles.label}>Price (₹):</Text>
               <TextInput
                 style={styles.input}
                 placeholder="Enter price"
@@ -440,6 +519,9 @@ export default function QuickPOSScreen() {
                 keyboardType="numeric"
                 value={dishPrice}
                 onChangeText={setDishPrice}
+                accessibilityLabel="Dish Price in Rupees"
+                accessibilityHint="Enter the dish price"
+                accessibilityLabelledBy="dish-price-label"
               />
               <View style={[styles.rowWrap, { marginTop: 8 }]}>
                 {QUICK_PRICES.map((amt) => (
@@ -447,6 +529,9 @@ export default function QuickPOSScreen() {
                     key={amt}
                     style={[styles.priceChip, Number(dishPrice) === amt && styles.priceChipActive]}
                     onPress={() => setDishPrice(String(amt))}
+                    accessibilityRole="button"
+                    accessibilityLabel={`₹${amt}`}
+                    accessibilityState={{ selected: Number(dishPrice) === amt }}
                   >
                     <Text style={styles.btnText}>₹{amt}</Text>
                   </TouchableOpacity>
@@ -454,14 +539,31 @@ export default function QuickPOSScreen() {
               </View>
               <View style={styles.modalFooter}>
                 {editingItem && (
-                  <TouchableOpacity style={styles.deleteBtn} onPress={handleDeleteDish}>
+                  <TouchableOpacity
+                    style={styles.deleteBtn}
+                    onPress={handleDeleteDish}
+                    accessibilityRole="button"
+                    accessibilityLabel="Delete Dish"
+                  >
                     <Text style={styles.btnText}>Delete</Text>
                   </TouchableOpacity>
                 )}
-                <TouchableOpacity style={styles.clearBtn} onPress={() => setShowDishModal(false)}>
+                <TouchableOpacity
+                  style={styles.clearBtn}
+                  onPress={() => setShowDishModal(false)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Cancel"
+                >
                   <Text style={styles.btnText}>Cancel</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={styles.payBtn} onPress={handleSaveDish}>
+                <TouchableOpacity
+                  style={styles.payBtn}
+                  onPress={handleSaveDish}
+                  disabled={isSaveDishInvalid}
+                  accessibilityRole="button"
+                  accessibilityLabel={editingItem ? "Save Changes" : "Add Dish"}
+                  accessibilityState={{ disabled: isSaveDishInvalid }}
+                >
                   <Text style={styles.btnText}>{editingItem ? "Save Changes" : "✓ Add"}</Text>
                 </TouchableOpacity>
               </View>
@@ -475,10 +577,15 @@ export default function QuickPOSScreen() {
           <View style={styles.modalCard}>
             <View style={styles.billHeaderRow}>
               <View>
-                <Text style={styles.modalTitle}>{selectedTable} • Itemized Bill</Text>
+                <Text style={styles.modalTitle} accessibilityRole="header">{selectedTable} • Itemized Bill</Text>
                 <Text style={styles.billSubHeader}>{settings.restaurant_name}</Text>
               </View>
-              <TouchableOpacity style={styles.closeIconBtn} onPress={() => setShowBillModal(false)}>
+              <TouchableOpacity
+                style={styles.closeIconBtn}
+                onPress={() => setShowBillModal(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Close bill modal"
+              >
                 <Text style={styles.btnText}>✕</Text>
               </TouchableOpacity>
             </View>
@@ -491,11 +598,21 @@ export default function QuickPOSScreen() {
                     <Text style={styles.billItemRate}>₹{item.price} × {qty}</Text>
                   </View>
                   <View style={styles.qtyStepper}>
-                    <TouchableOpacity style={styles.stepBtn} onPress={() => updateItemQty(item.id, -1)}>
+                    <TouchableOpacity
+                      style={styles.stepBtn}
+                      onPress={() => updateItemQty(item.id, -1)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Decrease quantity of ${item.name}`}
+                    >
                       <Text style={styles.stepBtnText}>−</Text>
                     </TouchableOpacity>
                     <Text style={styles.stepQtyText}>{qty}</Text>
-                    <TouchableOpacity style={styles.stepBtn} onPress={() => updateItemQty(item.id, 1)}>
+                    <TouchableOpacity
+                      style={styles.stepBtn}
+                      onPress={() => updateItemQty(item.id, 1)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Increase quantity of ${item.name}`}
+                    >
                       <Text style={styles.stepBtnText}>+</Text>
                     </TouchableOpacity>
                   </View>
@@ -536,7 +653,13 @@ export default function QuickPOSScreen() {
                     />
                   </View>
                 ) : (
-                  <TouchableOpacity style={styles.noUpiBox} onPress={() => { setShowBillModal(false); router.push("/setup"); }}>
+                  <TouchableOpacity
+                    style={styles.noUpiBox}
+                    onPress={() => { setShowBillModal(false); router.push("/setup"); }}
+                    accessibilityRole="button"
+                    accessibilityLabel={settings.upi_id ? "Fix UPI ID in Setup" : "Configure UPI ID in Setup"}
+                    accessibilityHint="Opens Setup screen to configure your merchant UPI ID"
+                  >
                     <Text style={styles.noUpiText}>
                       {settings.upi_id ? "Invalid UPI ID format. Tap to fix in Setup." : "No UPI ID set yet. Tap here to add it in Setup."}
                     </Text>
@@ -549,6 +672,9 @@ export default function QuickPOSScreen() {
               <TouchableOpacity
                 style={styles.qrToggleBtn}
                 onPress={() => setShowQrInBill((prev) => !prev)}
+                accessibilityRole="button"
+                accessibilityLabel={showQrInBill ? "Hide UPI QR Code" : "Show UPI QR Code"}
+                accessibilityState={{ expanded: showQrInBill }}
               >
                 <Text style={styles.qrToggleText}>
                   {showQrInBill ? "Hide UPI QR Code" : "Show UPI QR Code"}
@@ -556,10 +682,20 @@ export default function QuickPOSScreen() {
               </TouchableOpacity>
 
               <View style={styles.settleRow}>
-                <TouchableOpacity style={[styles.clearBtn, { flex: 1, alignItems: "center" }]} onPress={() => handleSettleOrder("CASH")}>
+                <TouchableOpacity
+                  style={[styles.clearBtn, { flex: 1, alignItems: "center" }]}
+                  onPress={() => handleSettleOrder("CASH")}
+                  accessibilityRole="button"
+                  accessibilityLabel="Settle Cash"
+                >
                   <Text style={styles.btnText}>Settle Cash</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={[styles.payBtn, { flex: 1, alignItems: "center" }]} onPress={() => handleSettleOrder("UPI")}>
+                <TouchableOpacity
+                  style={[styles.payBtn, { flex: 1, alignItems: "center" }]}
+                  onPress={() => handleSettleOrder("UPI")}
+                  accessibilityRole="button"
+                  accessibilityLabel="Settle UPI"
+                >
                   <Text style={styles.btnText}>Settle UPI ✓</Text>
                 </TouchableOpacity>
               </View>

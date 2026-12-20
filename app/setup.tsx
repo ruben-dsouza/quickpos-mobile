@@ -47,20 +47,23 @@ export default function SetupScreen() {
   return (
     <View style={[styles.container, { paddingTop: Math.max(insets.top, 24) + 12 }]}>
       <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
-        <Text style={styles.title}>Restaurant Setup</Text>
+        <Text style={styles.title} accessibilityRole="header">Restaurant Setup</Text>
         <Text style={styles.subtitle}>Stored 100% offline in local SQLite</Text>
 
         <View style={styles.card}>
-          <Text style={styles.label}>Restaurant / Stall Name</Text>
+          <Text nativeID="setup-restaurant-name-label" style={styles.label}>Restaurant / Stall Name</Text>
           <TextInput
             style={styles.input}
             placeholder="e.g., Spice Corner Cafe"
             placeholderTextColor="#64748B"
             value={restaurantName}
             onChangeText={setRestaurantName}
+            accessibilityLabel="Restaurant or Stall Name"
+            accessibilityHint="Enter your restaurant or cafe name"
+            accessibilityLabelledBy="setup-restaurant-name-label"
           />
 
-          <Text style={styles.label}>Merchant UPI ID (for Dynamic QR Codes)</Text>
+          <Text nativeID="setup-upi-id-label" style={styles.label}>Merchant UPI ID (for Dynamic QR Codes)</Text>
           <TextInput
             style={styles.input}
             placeholder="e.g., yourname@okicici or 9876543210@paytm"
@@ -69,6 +72,9 @@ export default function SetupScreen() {
             keyboardType="email-address"
             value={upiId}
             onChangeText={setUpiId}
+            accessibilityLabel="Merchant UPI ID"
+            accessibilityHint="Enter your UPI ID for dynamic QR codes, or leave blank for cash only"
+            accessibilityLabelledBy="setup-upi-id-label"
           />
           <Text style={styles.hint}>Leave blank if you only accept cash; QR bills will use this UPI ID automatically.</Text>
 
@@ -79,19 +85,25 @@ export default function SetupScreen() {
                 key={rate}
                 style={[styles.chip, gstRate === rate && styles.chipActive]}
                 onPress={() => setGstRate(rate)}
+                accessibilityRole="button"
+                accessibilityLabel={rate === 0 ? "No GST, 0 percent" : `${rate} percent GST`}
+                accessibilityState={{ selected: gstRate === rate }}
               >
                 <Text style={styles.chipText}>{rate === 0 ? "No GST (0%)" : `${rate}%`}</Text>
               </TouchableOpacity>
             ))}
           </View>
 
-          <Text style={styles.label}>Number of Dining Tables (+ Parcel)</Text>
+          <Text nativeID="setup-table-count-label" style={styles.label}>Number of Dining Tables (+ Parcel)</Text>
           <View style={styles.chipRow}>
             {TABLE_COUNTS.map((cnt) => (
               <TouchableOpacity
                 key={cnt}
                 style={[styles.chip, parsedTables === cnt && styles.chipActive]}
                 onPress={() => setTableCountInput(String(cnt))}
+                accessibilityRole="button"
+                accessibilityLabel={`${cnt} Tables`}
+                accessibilityState={{ selected: parsedTables === cnt }}
               >
                 <Text style={styles.chipText}>{cnt} Tables</Text>
               </TouchableOpacity>
@@ -105,11 +117,19 @@ export default function SetupScreen() {
             maxLength={2}
             value={tableCountInput}
             onChangeText={handleTableTextChange}
+            accessibilityLabel="Custom number of dining tables"
+            accessibilityHint="Enter 0 for Parcel-only counter, or any number up to 50 tables"
+            accessibilityLabelledBy="setup-table-count-label"
           />
           <Text style={styles.hint}>Enter 0 for Parcel-only counter, or any number up to 50 tables.</Text>
         </View>
 
-        <TouchableOpacity style={styles.saveBtn} onPress={handleSave}>
+        <TouchableOpacity
+          style={styles.saveBtn}
+          onPress={handleSave}
+          accessibilityRole="button"
+          accessibilityLabel="Save and Start Billing"
+        >
           <Text style={styles.saveBtnText}>Save & Start Billing</Text>
         </TouchableOpacity>
       </ScrollView>

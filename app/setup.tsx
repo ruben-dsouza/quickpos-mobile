@@ -55,7 +55,7 @@ export default function SetupScreen() {
           <TextInput
             style={styles.input}
             placeholder="e.g., Spice Corner Cafe"
-            placeholderTextColor="#64748B"
+            placeholderTextColor="#94A3B8"
             value={restaurantName}
             onChangeText={setRestaurantName}
           />
@@ -64,7 +64,7 @@ export default function SetupScreen() {
           <TextInput
             style={styles.input}
             placeholder="e.g., yourname@okicici or 9876543210@paytm"
-            placeholderTextColor="#64748B"
+            placeholderTextColor="#94A3B8"
             autoCapitalize="none"
             keyboardType="email-address"
             value={upiId}
@@ -80,7 +80,7 @@ export default function SetupScreen() {
                 style={[styles.chip, gstRate === rate && styles.chipActive]}
                 onPress={() => setGstRate(rate)}
               >
-                <Text style={styles.chipText}>{rate === 0 ? "No GST (0%)" : `${rate}%`}</Text>
+                <Text style={[styles.chipText, gstRate === rate && styles.chipTextActive]}>{rate === 0 ? "No GST (0%)" : `${rate}%`}</Text>
               </TouchableOpacity>
             ))}
           </View>
@@ -93,14 +93,14 @@ export default function SetupScreen() {
                 style={[styles.chip, parsedTables === cnt && styles.chipActive]}
                 onPress={() => setTableCountInput(String(cnt))}
               >
-                <Text style={styles.chipText}>{cnt} Tables</Text>
+                <Text style={[styles.chipText, parsedTables === cnt && styles.chipTextActive]}>{cnt} Tables</Text>
               </TouchableOpacity>
             ))}
           </View>
           <TextInput
             style={[styles.input, { marginTop: 10 }]}
             placeholder="Custom table count (0–50, e.g. 15)"
-            placeholderTextColor="#64748B"
+            placeholderTextColor="#94A3B8"
             keyboardType="number-pad"
             maxLength={2}
             value={tableCountInput}
@@ -124,11 +124,12 @@ const styles = StyleSheet.create({
   card: { backgroundColor: "#1E293B", padding: 18, borderRadius: 14, marginBottom: 16 },
   label: { color: "#CBD5E1", fontSize: 13, fontWeight: "700", marginTop: 14, marginBottom: 6 },
   hint: { color: "#94A3B8", fontSize: 11, marginTop: 4 },
-  input: { backgroundColor: "#0F172A", color: "#F8FAFC", borderRadius: 10, padding: 12, fontSize: 15 },
+  input: { backgroundColor: "#0F172A", color: "#F8FAFC", borderRadius: 10, padding: 12, fontSize: 15, borderWidth: 1, borderColor: "#94A3B8" },
   chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 },
   chip: { backgroundColor: "#0F172A", paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10 },
-  chipActive: { backgroundColor: "#059669" },
+  chipActive: { backgroundColor: "#10B981" },
   chipText: { color: "#F8FAFC", fontWeight: "700", fontSize: 13 },
+  chipTextActive: { color: "#052E16" },
   saveBtn: { backgroundColor: "#10B981", padding: 16, borderRadius: 12, alignItems: "center" },
   saveBtnText: { color: "#052E16", fontWeight: "800", fontSize: 16 },
 });

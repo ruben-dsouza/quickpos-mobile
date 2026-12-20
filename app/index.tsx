@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from "react";
-import { Alert, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, Modal, ScrollView, Share, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import QRCode from "react-native-qrcode-svg";
@@ -293,7 +293,7 @@ export default function QuickPOSScreen() {
               ]}
               onPress={() => setSelectedTable(t)}
             >
-              <Text style={styles.tableText}>
+              <Text style={[styles.tableText, isSelected && styles.chipTextActive]}>
                 {t}{tableQty > 0 ? ` (${tableQty})` : ""}{tableQty > 0 && kotByTable[t] === "SERVED" ? " ✓" : tableQty > 0 && kotByTable[t] === "PREPARING" ? " 🍳" : ""}
               </Text>
             </TouchableOpacity>
@@ -306,7 +306,7 @@ export default function QuickPOSScreen() {
           <TextInput
             style={styles.searchInput}
             placeholder="Search dishes..."
-            placeholderTextColor="#64748B"
+            placeholderTextColor="#94A3B8"
             value={searchQuery}
             onChangeText={setSearchQuery}
           />
@@ -389,7 +389,7 @@ export default function QuickPOSScreen() {
               <Text style={styles.btnText}>Clear</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.payBtn} onPress={openBillModal}>
-              <Text style={styles.btnText}>View Bill</Text>
+              <Text style={styles.addBtnText}>View Bill</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -436,23 +436,23 @@ export default function QuickPOSScreen() {
               <View style={styles.rowWrap}>
                 {CATEGORIES.map((cat) => (
                   <TouchableOpacity key={cat} style={[styles.priceChip, dishCategory === cat && styles.priceChipActive]} onPress={() => setDishCategory(cat)}>
-                    <Text style={styles.btnText}>{cat}</Text>
+                    <Text style={[styles.btnText, dishCategory === cat && styles.chipTextActive]}>{cat}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
               <Text style={styles.label}>Type:</Text>
               <View style={styles.rowWrap}>
                 <TouchableOpacity style={[styles.priceChip, isVeg === 1 && styles.priceChipActive]} onPress={() => setIsVeg(1)}>
-                  <Text style={styles.btnText}>🟢 Veg</Text>
+                  <Text style={[styles.btnText, isVeg === 1 && styles.chipTextActive]}>🟢 Veg</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={[styles.priceChip, isVeg === 0 && styles.priceChipActive]} onPress={() => setIsVeg(0)}>
-                  <Text style={styles.btnText}>🔴 Non-Veg</Text>
+                  <Text style={[styles.btnText, isVeg === 0 && styles.chipTextActive]}>🔴 Non-Veg</Text>
                 </TouchableOpacity>
               </View>
               <TextInput
                 style={styles.input}
                 placeholder="Dish Name (e.g., Paneer Roll)"
-                placeholderTextColor="#64748B"
+                placeholderTextColor="#94A3B8"
                 value={dishName}
                 onChangeText={setDishName}
               />
@@ -460,7 +460,7 @@ export default function QuickPOSScreen() {
               <TextInput
                 style={styles.input}
                 placeholder="Enter price"
-                placeholderTextColor="#64748B"
+                placeholderTextColor="#94A3B8"
                 keyboardType="numeric"
                 value={dishPrice}
                 onChangeText={setDishPrice}
@@ -472,7 +472,7 @@ export default function QuickPOSScreen() {
                     style={[styles.priceChip, Number(dishPrice) === amt && styles.priceChipActive]}
                     onPress={() => setDishPrice(String(amt))}
                   >
-                    <Text style={styles.btnText}>₹{amt}</Text>
+                    <Text style={[styles.btnText, Number(dishPrice) === amt && styles.chipTextActive]}>₹{amt}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
@@ -486,7 +486,7 @@ export default function QuickPOSScreen() {
                   <Text style={styles.btnText}>Cancel</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={styles.payBtn} onPress={handleSaveDish}>
-                  <Text style={styles.btnText}>{editingItem ? "Save Changes" : "✓ Add"}</Text>
+                  <Text style={styles.addBtnText}>{editingItem ? "Save Changes" : "✓ Add"}</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -514,7 +514,7 @@ export default function QuickPOSScreen() {
                   style={[styles.kotChip, currentKot === st && styles.kotChipActive]}
                   onPress={() => handleSetKot(st)}
                 >
-                  <Text style={styles.kotChipText}>
+                  <Text style={[styles.kotChipText, currentKot === st && styles.chipTextActive]}>
                     {st === "PENDING" ? "Pending" : st === "PREPARING" ? "Preparing" : "Served"}
                   </Text>
                 </TouchableOpacity>
@@ -601,7 +601,7 @@ export default function QuickPOSScreen() {
                   <Text style={styles.btnText}>Settle Cash</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={[styles.payBtn, { flex: 1, alignItems: "center" }]} onPress={() => handleSettleOrder("UPI")}>
-                  <Text style={styles.btnText}>Settle UPI ✓</Text>
+                  <Text style={styles.addBtnText}>Settle UPI ✓</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -623,15 +623,16 @@ const styles = StyleSheet.create({
   tableRow: { maxHeight: 46, marginBottom: 10 },
   tableChip: { backgroundColor: "#1E293B", paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, marginRight: 8 },
   tableChipOccupied: { backgroundColor: "#1E3A2F", borderWidth: 1, borderColor: "#10B981" },
-  tableChipActive: { backgroundColor: "#059669" },
+  tableChipActive: { backgroundColor: "#10B981" },
   tableText: { color: "#F8FAFC", fontWeight: "700" },
+  chipTextActive: { color: "#052E16" },
   filterSection: { marginBottom: 10 },
-  searchInput: { backgroundColor: "#1E293B", color: "#F8FAFC", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, marginBottom: 8 },
+  searchInput: { backgroundColor: "#1E293B", color: "#F8FAFC", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, marginBottom: 8, borderWidth: 1, borderColor: "#94A3B8" },
   catRow: { maxHeight: 38 },
   catChip: { backgroundColor: "#1E293B", paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, marginRight: 8 },
-  catChipActive: { backgroundColor: "#059669" },
+  catChipActive: { backgroundColor: "#10B981" },
   catText: { color: "#94A3B8", fontSize: 13, fontWeight: "700" },
-  catTextActive: { color: "#F8FAFC" },
+  catTextActive: { color: "#052E16" },
   menuArea: { flex: 1 },
   emptyBox: { borderWidth: 1, borderStyle: "dashed", borderColor: "#334155", borderRadius: 16, padding: 32, alignItems: "center", marginTop: 24 },
   emptyTitle: { color: "#F8FAFC", fontSize: 18, fontWeight: "700" },
@@ -692,12 +693,12 @@ const styles = StyleSheet.create({
   rowWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   emojiBtn: { backgroundColor: "#0F172A", padding: 8, borderRadius: 8 },
   emojiBtnActive: { borderWidth: 2, borderColor: "#10B981" },
-  input: { backgroundColor: "#0F172A", color: "#F8FAFC", borderRadius: 10, padding: 12, fontSize: 15, marginTop: 6 },
+  input: { backgroundColor: "#0F172A", color: "#F8FAFC", borderRadius: 10, padding: 12, fontSize: 15, marginTop: 6, borderWidth: 1, borderColor: "#94A3B8" },
   priceChip: { backgroundColor: "#0F172A", paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 },
-  priceChipActive: { backgroundColor: "#059669" },
+  priceChipActive: { backgroundColor: "#10B981" },
   kotBar: { flexDirection: "row", gap: 6, marginBottom: 8 },
   kotChip: { flex: 1, backgroundColor: "#0F172A", paddingVertical: 7, borderRadius: 8, alignItems: "center", borderWidth: 1, borderColor: "#334155" },
-  kotChipActive: { backgroundColor: "#059669", borderColor: "#10B981" },
+  kotChipActive: { backgroundColor: "#10B981", borderColor: "#10B981" },
   kotChipText: { color: "#F8FAFC", fontSize: 11, fontWeight: "700" },
   kotShareBtn: { backgroundColor: "#0F172A", paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "#F59E0B" },
   kotShareText: { color: "#FBBF24", fontSize: 11, fontWeight: "800" },

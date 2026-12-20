@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -19,7 +19,7 @@ import {
   saveOpenCart,
   updateMenuItem,
 } from "../lib/db";
-import { buildUpiUri, isValidUpiId } from "../lib/upi";
+import { isValidUpiId, tryBuildUpiUri } from "../lib/upi";
 
 const QUICK_PRICES = [15, 20, 30, 50, 80, 100, 150, 200];
 const EMOJIS = ["☕", "🍔", "🫓", "🍜", "🍛", "🍪", "🍲", "🍹"];
@@ -59,6 +59,7 @@ export default function QuickPOSScreen() {
 
   const [showBillModal, setShowBillModal] = useState(false);
   const [showQrInBill, setShowQrInBill] = useState(false);
+  const [qrRenderError, setQrRenderError] = useState<string | null>(null);
 
   const refreshData = useCallback(() => {
     initDatabase();
@@ -224,8 +225,32 @@ export default function QuickPOSScreen() {
   const gst = Math.round(subtotal * (settings.gst_rate / 100) * 100) / 100;
   const grandTotal = subtotal + gst;
 
+  const hasConfiguredUpi = settings.upi_id.trim().length > 0;
+  const upiUriResult = useMemo(() => {
+    if (!showBillModal || !hasConfiguredUpi || grandTotal <= 0) {
+      return { uri: null, error: null };
+    }
+    return tryBuildUpiUri({
+      upiId: settings.upi_id,
+      payeeName: settings.restaurant_name,
+      amount: grandTotal,
+      billNote: `${BRAND.defaultUpiNotePrefix} ${selectedTable}`,
+    });
+  }, [showBillModal, hasConfiguredUpi, settings.upi_id, settings.restaurant_name, grandTotal, selectedTable]);
+
+  useEffect(() => {
+    setQrRenderError(null);
+  }, [showBillModal, showQrInBill, upiUriResult.uri]);
+
+  const canPayWithUpi =
+    grandTotal > 0 &&
+    isValidUpiId(settings.upi_id) &&
+    Boolean(upiUriResult.uri) &&
+    !qrRenderError;
+
   const handleSettleOrder = (mode: "UPI" | "CASH") => {
     if (grandTotal <= 0) return;
+    if (mode === "UPI" && !canPayWithUpi) return;
     const res = db.runSync(
       "INSERT INTO orders (table_label, subtotal, gst_amount, total, payment_mode) VALUES (?, ?, ?, ?, ?)",
       [selectedTable, subtotal, gst, grandTotal, mode]
@@ -240,8 +265,6 @@ export default function QuickPOSScreen() {
     clearCurrentTableCart();
     refreshData();
   };
-
-  const hasValidUpi = isValidUpiId(settings.upi_id);
 
   return (
     <View style={[styles.container, { paddingTop: Math.max(insets.top, 28) + 12 }]}>
@@ -523,22 +546,23 @@ export default function QuickPOSScreen() {
 
             {showQrInBill && (
               <View style={styles.qrSection}>
-                {hasValidUpi ? (
+                {upiUriResult.uri && !qrRenderError ? (
                   <View style={styles.qrWrapper}>
                     <QRCode
-                      value={buildUpiUri({
-                        upiId: settings.upi_id,
-                        payeeName: settings.restaurant_name,
-                        amount: grandTotal,
-                        billNote: `${BRAND.defaultUpiNotePrefix} ${selectedTable}`,
-                      })}
+                      value={upiUriResult.uri}
                       size={165}
+                      onError={(error: unknown) => {
+                        const message = error instanceof Error ? error.message : "Failed to render QR code.";
+                        queueMicrotask(() => setQrRenderError(message));
+                      }}
                     />
                   </View>
                 ) : (
                   <TouchableOpacity style={styles.noUpiBox} onPress={() => { setShowBillModal(false); router.push("/setup"); }}>
                     <Text style={styles.noUpiText}>
-                      {settings.upi_id ? "Invalid UPI ID format. Tap to fix in Setup." : "No UPI ID set yet. Tap here to add it in Setup."}
+                      {hasConfiguredUpi
+                        ? `Unable to generate UPI QR (${upiUriResult.error ?? qrRenderError ?? "invalid settings"}). Tap here to update your details in Setup, or settle as Cash below.`
+                        : "No UPI ID configured yet. Tap here to add your UPI ID in Setup, or settle as Cash below."}
                     </Text>
                   </TouchableOpacity>
                 )}
@@ -559,7 +583,11 @@ export default function QuickPOSScreen() {
                 <TouchableOpacity style={[styles.clearBtn, { flex: 1, alignItems: "center" }]} onPress={() => handleSettleOrder("CASH")}>
                   <Text style={styles.btnText}>Settle Cash</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={[styles.payBtn, { flex: 1, alignItems: "center" }]} onPress={() => handleSettleOrder("UPI")}>
+                <TouchableOpacity
+                  style={[styles.payBtn, { flex: 1, alignItems: "center" }, !canPayWithUpi && styles.payBtnDisabled]}
+                  disabled={!canPayWithUpi}
+                  onPress={() => handleSettleOrder("UPI")}
+                >
                   <Text style={styles.btnText}>Settle UPI ✓</Text>
                 </TouchableOpacity>
               </View>
@@ -613,6 +641,7 @@ const styles = StyleSheet.create({
   clearBtn: { backgroundColor: "#334155", paddingHorizontal: 14, paddingVertical: 12, borderRadius: 10 },
   deleteBtn: { backgroundColor: "#991B1B", paddingHorizontal: 14, paddingVertical: 12, borderRadius: 10, marginRight: "auto" },
   payBtn: { backgroundColor: "#10B981", paddingHorizontal: 16, paddingVertical: 12, borderRadius: 10 },
+  payBtnDisabled: { backgroundColor: "#475569", opacity: 0.55 },
   btnText: { color: "#F8FAFC", fontWeight: "700" },
   modalBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.78)", justifyContent: "center", padding: 16 },
   modalScrollCenter: { flexGrow: 1, justifyContent: "center" },

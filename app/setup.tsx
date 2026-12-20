@@ -3,6 +3,7 @@ import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { getSettings, saveSettings } from "../lib/db";
+import { isValidUpiId, MAX_PAYEE_NAME_LENGTH, MAX_UPI_ID_LENGTH } from "../lib/upi";
 
 const GST_OPTIONS = [0, 5, 12, 18];
 const TABLE_COUNTS = [4, 6, 8, 10, 12];
@@ -33,12 +34,41 @@ export default function SetupScreen() {
   };
 
   const handleSave = () => {
-    if (!restaurantName.trim()) {
+    const trimmedName = restaurantName.trim();
+    if (!trimmedName) {
       Alert.alert("Missing Name", "Please enter your restaurant or cafe name.");
       return;
     }
+    if (trimmedName.length > MAX_PAYEE_NAME_LENGTH) {
+      Alert.alert(
+        "Name Too Long",
+        `Restaurant name must be at most ${MAX_PAYEE_NAME_LENGTH} characters.`
+      );
+      return;
+    }
+    const trimmedUpiId = upiId.trim();
+    if (trimmedUpiId && !isValidUpiId(trimmedUpiId)) {
+      Alert.alert(
+        "Invalid UPI ID",
+        "Please enter a valid UPI ID (e.g., merchant@okicici) or leave it blank for cash-only billing."
+      );
+      return;
+    }
     const count = Number.isNaN(parsedTables) ? 0 : Math.min(Math.max(parsedTables, 0), 50);
-    saveSettings({ restaurant_name: restaurantName, upi_id: upiId, gst_rate: gstRate, table_count: count });
+    try {
+      saveSettings({
+        restaurant_name: trimmedName,
+        upi_id: trimmedUpiId,
+        gst_rate: gstRate,
+        table_count: count,
+      });
+    } catch (error) {
+      Alert.alert(
+        "Invalid Settings",
+        error instanceof Error ? error.message : "Could not save restaurant settings."
+      );
+      return;
+    }
     Alert.alert("Saved", `Restaurant profile updated (${count} tables + Parcel).`, [
       { text: "Go to Take Orders", onPress: () => router.replace("/") },
     ]);
@@ -56,6 +86,7 @@ export default function SetupScreen() {
             style={styles.input}
             placeholder="e.g., Spice Corner Cafe"
             placeholderTextColor="#64748B"
+            maxLength={MAX_PAYEE_NAME_LENGTH}
             value={restaurantName}
             onChangeText={setRestaurantName}
           />
@@ -67,6 +98,7 @@ export default function SetupScreen() {
             placeholderTextColor="#64748B"
             autoCapitalize="none"
             keyboardType="email-address"
+            maxLength={MAX_UPI_ID_LENGTH}
             value={upiId}
             onChangeText={setUpiId}
           />

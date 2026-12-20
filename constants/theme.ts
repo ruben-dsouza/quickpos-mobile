@@ -56,6 +56,11 @@ export const THEME = {
       background: "#0F172A",
       foreground: "#F8FAFC",
     },
+    occupied: {
+      background: "#1E3A2F",
+      foreground: "#F8FAFC",
+      border: "#10B981",
+    },
   },
   tabBar: {
     background: "#0F172A",

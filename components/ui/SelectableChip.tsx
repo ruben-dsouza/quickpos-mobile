@@ -16,6 +16,7 @@ export interface SelectableChipProps {
   selected: boolean;
   onPress: () => void;
   surface?: SelectableChipSurface;
+  occupied?: boolean;
   style?: StyleProp<ViewStyle>;
   textStyle?: StyleProp<TextStyle>;
   accessibilityLabel?: string;
@@ -26,15 +27,19 @@ export function SelectableChip({
   selected,
   onPress,
   surface = "card",
+  occupied = false,
   style,
   textStyle,
   accessibilityLabel,
 }: SelectableChipProps) {
+  const isOccupiedUnselected = occupied && !selected;
   const palette = selected
     ? THEME.chip.selected
-    : surface === "screen"
-      ? THEME.chip.unselectedOnScreen
-      : THEME.chip.unselectedOnCard;
+    : isOccupiedUnselected
+      ? THEME.chip.occupied
+      : surface === "screen"
+        ? THEME.chip.unselectedOnScreen
+        : THEME.chip.unselectedOnCard;
 
   return (
     <TouchableOpacity
@@ -42,7 +47,15 @@ export function SelectableChip({
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ selected }}
       onPress={onPress}
-      style={[styles.base, style, { backgroundColor: palette.background }]}
+      style={[
+        styles.base,
+        style,
+        { backgroundColor: palette.background },
+        isOccupiedUnselected && {
+          borderWidth: 1,
+          borderColor: THEME.chip.occupied.border,
+        },
+      ]}
     >
       <Text
         style={[

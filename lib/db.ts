@@ -2,7 +2,13 @@ import * as SQLite from "expo-sqlite";
 export const db = SQLite.openDatabaseSync("quickpos.db");
 
 export interface MenuItem {
-  id: number; name: string; price: number; cost: number; category: string; emoji: string; is_veg: number;
+  id: number;
+  name: string;
+  price: number;
+  cost: number;
+  category: string;
+  emoji: string;
+  is_veg: number;
 }
 
 export interface RestaurantSettings {
@@ -30,17 +36,32 @@ export interface PeriodAnalytics {
   topDishes: TopDish[];
 }
 
+export interface CartEntry {
+  item: MenuItem;
+  qty: number;
+}
+
 export function initDatabase() {
   db.execSync(`
     PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS menu_items (
-      id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, price REAL NOT NULL,
-      cost REAL DEFAULT 0, category TEXT DEFAULT 'Menu', emoji TEXT DEFAULT '🍽️', is_veg INTEGER DEFAULT 1
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      price REAL NOT NULL,
+      cost REAL DEFAULT 0,
+      category TEXT DEFAULT 'Menu',
+      emoji TEXT DEFAULT '🍽️',
+      is_veg INTEGER DEFAULT 1
     );
     CREATE TABLE IF NOT EXISTS orders (
-      id INTEGER PRIMARY KEY AUTOINCREMENT, table_label TEXT NOT NULL, subtotal REAL NOT NULL,
-      gst_amount REAL DEFAULT 0, total REAL NOT NULL, payment_mode TEXT DEFAULT 'UPI',
-      status TEXT DEFAULT 'PAID', created_at TEXT DEFAULT (datetime('now', 'localtime'))
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      table_label TEXT NOT NULL,
+      subtotal REAL NOT NULL,
+      gst_amount REAL DEFAULT 0,
+      total REAL NOT NULL,
+      payment_mode TEXT DEFAULT 'UPI',
+      status TEXT DEFAULT 'PAID',
+      created_at TEXT DEFAULT (datetime('now', 'localtime'))
     );
     CREATE TABLE IF NOT EXISTS order_items (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -52,6 +73,11 @@ export function initDatabase() {
       line_total REAL NOT NULL,
       created_at TEXT DEFAULT (datetime('now', 'localtime'))
     );
+    CREATE TABLE IF NOT EXISTS open_carts (
+      table_label TEXT PRIMARY KEY,
+      cart_json TEXT NOT NULL,
+      updated_at TEXT DEFAULT (datetime('now', 'localtime'))
+    );
     CREATE TABLE IF NOT EXISTS settings (
       id INTEGER PRIMARY KEY CHECK (id = 1),
       restaurant_name TEXT DEFAULT 'QuickPOS',
@@ -60,6 +86,10 @@ export function initDatabase() {
       table_count INTEGER DEFAULT 6,
       is_configured INTEGER DEFAULT 0
     );
+    CREATE INDEX IF NOT EXISTS idx_orders_created_mode_total
+      ON orders (created_at, payment_mode, total);
+    CREATE INDEX IF NOT EXISTS idx_order_items_created_name
+      ON order_items (created_at, item_name);
     INSERT OR IGNORE INTO settings (id, restaurant_name, upi_id, gst_rate, table_count, is_configured)
     VALUES (1, 'QuickPOS', '', 5, 6, 0);
   `);
@@ -86,7 +116,52 @@ export function getMenuItems(): MenuItem[] {
 export function addMenuItem(item: Omit<MenuItem, "id">) {
   db.runSync(
     "INSERT INTO menu_items (name, price, cost, category, emoji, is_veg) VALUES (?, ?, ?, ?, ?, ?)",
-    [item.name, item.price, item.cost, item.category, item.emoji, item.is_veg]
+    [item.name.trim(), item.price, item.cost, item.category || "Menu", item.emoji, item.is_veg]
+  );
+}
+
+export function updateMenuItem(item: MenuItem) {
+  db.runSync(
+    "UPDATE menu_items SET name = ?, price = ?, cost = ?, category = ?, emoji = ?, is_veg = ? WHERE id = ?",
+    [item.name.trim(), item.price, item.cost, item.category || "Menu", item.emoji, item.is_veg, item.id]
+  );
+}
+
+export function deleteMenuItem(id: number) {
+  db.runSync("DELETE FROM menu_items WHERE id = ?", [id]);
+}
+
+export function loadOpenCarts(): Record<string, CartEntry[]> {
+  initDatabase();
+  const rows = db.getAllSync<{ table_label: string; cart_json: string }>(
+    "SELECT table_label, cart_json FROM open_carts"
+  );
+  const result: Record<string, CartEntry[]> = {};
+  for (const r of rows) {
+    try {
+      const parsed = JSON.parse(r.cart_json);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        result[r.table_label] = parsed;
+      }
+    } catch {
+      // Ignore malformed cart JSON
+    }
+  }
+  return result;
+}
+
+export function saveOpenCart(tableLabel: string, entries: CartEntry[]) {
+  if (!entries || entries.length === 0) {
+    db.runSync("DELETE FROM open_carts WHERE table_label = ?", [tableLabel]);
+    return;
+  }
+  db.runSync(
+    `INSERT INTO open_carts (table_label, cart_json, updated_at)
+     VALUES (?, ?, datetime('now', 'localtime'))
+     ON CONFLICT(table_label) DO UPDATE SET
+       cart_json = excluded.cart_json,
+       updated_at = excluded.updated_at`,
+    [tableLabel, JSON.stringify(entries)]
   );
 }
 
@@ -131,4 +206,55 @@ export function getAnalyticsByPeriod(period: AnalyticsPeriod): PeriodAnalytics {
     cashTotal: split.find((c) => c.payment_mode === "CASH")?.total ?? 0,
     topDishes,
   };
+}
+
+export interface OrderItemRow {
+  id: number;
+  order_id: number;
+  item_name: string;
+  emoji: string;
+  qty: number;
+  price: number;
+  line_total: number;
+}
+
+export interface RecentBill {
+  id: number;
+  table_label: string;
+  subtotal: number;
+  gst_amount: number;
+  total: number;
+  payment_mode: string;
+  status: string;
+  created_at: string;
+}
+
+export function getRecentBills(period: AnalyticsPeriod, limit = 30): RecentBill[] {
+  initDatabase();
+  const dateFilter =
+    period === "day"
+      ? "date(created_at) = date('now', 'localtime')"
+      : period === "month"
+      ? "strftime('%Y-%m', created_at) = strftime('%Y-%m', 'now', 'localtime')"
+      : "strftime('%Y', created_at) = strftime('%Y', 'now', 'localtime')";
+  return db.getAllSync<RecentBill>(
+    `SELECT id, table_label, subtotal, gst_amount, total, payment_mode, status, created_at
+     FROM orders
+     WHERE ${dateFilter}
+     ORDER BY id DESC
+     LIMIT ?`,
+    [limit]
+  );
+}
+
+export function getOrderItems(orderId: number): OrderItemRow[] {
+  return db.getAllSync<OrderItemRow>(
+    "SELECT id, order_id, item_name, emoji, qty, price, line_total FROM order_items WHERE order_id = ? ORDER BY id ASC",
+    [orderId]
+  );
+}
+
+export function voidOrder(orderId: number) {
+  db.runSync("DELETE FROM order_items WHERE order_id = ?", [orderId]);
+  db.runSync("DELETE FROM orders WHERE id = ?", [orderId]);
 }

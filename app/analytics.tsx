@@ -1,11 +1,22 @@
 import React, { useCallback, useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Modal, ScrollView, Share, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect } from "expo-router";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import { AccessibleButton, ScreenHeading, SelectableChip } from "../components/ui";
-import { AnalyticsPeriod, db, getAnalyticsByPeriod, PeriodAnalytics } from "../lib/db";
+import {
+  AnalyticsPeriod,
+  db,
+  getAnalyticsByPeriod,
+  getOrderItems,
+  getRecentBills,
+  getSettings,
+  OrderItemRow,
+  PeriodAnalytics,
+  RecentBill,
+  voidOrder,
+} from "../lib/db";
 
 const PERIODS: { key: AnalyticsPeriod; label: string; title: string }[] = [
   { key: "day", label: "Today", title: "Today's Total Sales" },
@@ -23,9 +34,13 @@ export default function AnalyticsScreen() {
     cashTotal: 0,
     topDishes: [],
   });
+  const [recentBills, setRecentBills] = useState<RecentBill[]>([]);
+  const [selectedBill, setSelectedBill] = useState<RecentBill | null>(null);
+  const [selectedBillItems, setSelectedBillItems] = useState<OrderItemRow[]>([]);
 
   const loadAnalytics = useCallback((selected: AnalyticsPeriod) => {
     setStats(getAnalyticsByPeriod(selected));
+    setRecentBills(getRecentBills(selected, 30));
   }, []);
 
   useFocusEffect(
@@ -37,6 +52,51 @@ export default function AnalyticsScreen() {
   const handlePeriodChange = (next: AnalyticsPeriod) => {
     setPeriod(next);
     loadAnalytics(next);
+  };
+
+  const openBillDetail = (bill: RecentBill) => {
+    setSelectedBill(bill);
+    setSelectedBillItems(getOrderItems(bill.id));
+  };
+
+  const handleSharePastBill = async () => {
+    if (!selectedBill) return;
+    const s = getSettings();
+    const lines = [
+      s.restaurant_name,
+      `Bill #${selectedBill.id} • ${selectedBill.table_label}`,
+      `Date: ${selectedBill.created_at}`,
+      "------------------------",
+      ...(selectedBillItems.length > 0
+        ? selectedBillItems.map((i) => `${i.item_name} x${i.qty} = ₹${i.line_total.toFixed(2)}`)
+        : ["(Itemized details not recorded for this legacy bill)"]),
+      "------------------------",
+      `Subtotal: ₹${selectedBill.subtotal.toFixed(2)}`,
+      ...(selectedBill.gst_amount > 0 ? [`GST: ₹${selectedBill.gst_amount.toFixed(2)}`] : []),
+      `TOTAL: ₹${selectedBill.total.toFixed(2)} (${selectedBill.payment_mode})`,
+    ];
+    await Share.share({ message: lines.join("\n") });
+  };
+
+  const handleVoidBill = () => {
+    if (!selectedBill) return;
+    Alert.alert(
+      `Void Bill #${selectedBill.id}?`,
+      `This will delete the ₹${selectedBill.total.toFixed(2)} bill for ${selectedBill.table_label} and remove its items from analytics.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Void / Delete",
+          style: "destructive",
+          onPress: () => {
+            voidOrder(selectedBill.id);
+            setSelectedBill(null);
+            setSelectedBillItems([]);
+            loadAnalytics(period);
+          },
+        },
+      ]
+    );
   };
 
   const avgOrder = stats.orders > 0 ? stats.revenue / stats.orders : 0;
@@ -116,6 +176,34 @@ export default function AnalyticsScreen() {
           )}
         </View>
 
+        <View style={styles.card}>
+          <ScreenHeading style={styles.sectionTitle}>Recent Bills ({activeMeta.label})</ScreenHeading>
+          {recentBills.length === 0 ? (
+            <Text style={styles.emptyText}>No settled bills for {activeMeta.label.toLowerCase()} yet.</Text>
+          ) : (
+            recentBills.map((bill) => (
+              <AccessibleButton
+                key={bill.id}
+                style={styles.billRow}
+                onPress={() => openBillDetail(bill)}
+                accessibilityLabel={`Bill ${bill.id}, ${bill.table_label}, ₹${bill.total.toFixed(2)}, paid by ${bill.payment_mode}`}
+                accessibilityHint="Opens itemized bill details"
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.billTitle}>#{bill.id} • {bill.table_label}</Text>
+                  <Text style={styles.billMeta}>{bill.created_at}</Text>
+                </View>
+                <View style={{ alignItems: "flex-end" }}>
+                  <Text style={styles.billTotal}>₹{bill.total.toFixed(2)}</Text>
+                  <Text style={[styles.billMode, { color: bill.payment_mode === "UPI" ? "#34D399" : "#FBBF24" }]}>
+                    {bill.payment_mode}
+                  </Text>
+                </View>
+              </AccessibleButton>
+            ))
+          )}
+        </View>
+
         <AccessibleButton
           style={styles.exportBtn}
           onPress={exportCsv}
@@ -125,6 +213,68 @@ export default function AnalyticsScreen() {
           <Text style={styles.exportText}>Export Sales CSV</Text>
         </AccessibleButton>
       </ScrollView>
+
+      <Modal visible={selectedBill !== null} animationType="slide" transparent>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            {selectedBill && (
+              <>
+                <View style={styles.modalHeader}>
+                  <View>
+                    <ScreenHeading style={styles.modalTitle}>Bill #{selectedBill.id} • {selectedBill.table_label}</ScreenHeading>
+                    <Text style={styles.billMeta}>{selectedBill.created_at}</Text>
+                  </View>
+                  <AccessibleButton
+                    style={styles.closeBtn}
+                    onPress={() => setSelectedBill(null)}
+                    accessibilityLabel="Close bill details"
+                    accessibilityHint="Closes the bill detail dialog"
+                  >
+                    <Text style={styles.btnText}>✕</Text>
+                  </AccessibleButton>
+                </View>
+
+                <ScrollView style={styles.itemsBox}>
+                  {selectedBillItems.length === 0 ? (
+                    <Text style={styles.emptyText}>No itemized records stored for this bill.</Text>
+                  ) : (
+                    selectedBillItems.map((item) => (
+                      <View key={item.id} style={styles.dishRow}>
+                        <Text style={[styles.dishName, { flex: 1 }]}>{item.emoji} {item.item_name} × {item.qty}</Text>
+                        <Text style={styles.dishRevenue}>₹{item.line_total.toFixed(2)}</Text>
+                      </View>
+                    ))
+                  )}
+                </ScrollView>
+
+                <View style={styles.totalSummary}>
+                  <Text style={styles.billMeta}>Subtotal: ₹{selectedBill.subtotal.toFixed(2)}  •  GST: ₹{selectedBill.gst_amount.toFixed(2)}</Text>
+                  <Text style={styles.modalTotal}>Total: ₹{selectedBill.total.toFixed(2)} ({selectedBill.payment_mode})</Text>
+                </View>
+
+                <View style={styles.modalActions}>
+                  <AccessibleButton
+                    style={[styles.voidBtn, { flex: 1 }]}
+                    onPress={handleVoidBill}
+                    accessibilityLabel={`Void Bill ${selectedBill.id}`}
+                    accessibilityHint="Deletes this bill and removes it from analytics"
+                  >
+                    <Text style={styles.btnText}>Void Bill</Text>
+                  </AccessibleButton>
+                  <AccessibleButton
+                    style={[styles.shareBtn, { flex: 1 }]}
+                    onPress={handleSharePastBill}
+                    accessibilityLabel={`Share Receipt for Bill ${selectedBill.id}`}
+                    accessibilityHint="Shares a text summary of this bill"
+                  >
+                    <Text style={styles.shareBtnText}>Share Receipt</Text>
+                  </AccessibleButton>
+                </View>
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -152,6 +302,24 @@ const styles = StyleSheet.create({
   dishName: { color: "#F8FAFC", fontSize: 15, fontWeight: "700" },
   dishMeta: { color: "#94A3B8", fontSize: 12, marginTop: 2 },
   dishRevenue: { color: "#34D399", fontSize: 15, fontWeight: "800" },
+  billRow: { flexDirection: "row", alignItems: "center", paddingVertical: 11, borderTopWidth: 1, borderTopColor: "#0F172A" },
+  billTitle: { color: "#F8FAFC", fontSize: 14, fontWeight: "700" },
+  billMeta: { color: "#94A3B8", fontSize: 11, marginTop: 2 },
+  billTotal: { color: "#F8FAFC", fontSize: 15, fontWeight: "800" },
+  billMode: { fontSize: 11, fontWeight: "700", marginTop: 2 },
   exportBtn: { backgroundColor: "#10B981", padding: 15, borderRadius: 12, alignItems: "center", marginTop: 6 },
   exportText: { color: "#052E16", fontWeight: "800", fontSize: 15 },
+  modalBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.78)", justifyContent: "center", padding: 16 },
+  modalCard: { backgroundColor: "#1E293B", borderRadius: 16, padding: 18, maxHeight: "88%" },
+  modalHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 10 },
+  modalTitle: { color: "#F8FAFC", fontSize: 18, fontWeight: "800" },
+  closeBtn: { backgroundColor: "#334155", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
+  itemsBox: { maxHeight: 220, borderTopWidth: 1, borderBottomWidth: 1, borderColor: "#334155", marginVertical: 6 },
+  totalSummary: { marginTop: 8, gap: 4 },
+  modalTotal: { color: "#34D399", fontSize: 17, fontWeight: "800" },
+  modalActions: { flexDirection: "row", gap: 8, marginTop: 14 },
+  voidBtn: { backgroundColor: "#991B1B", paddingVertical: 12, borderRadius: 10, alignItems: "center" },
+  shareBtn: { backgroundColor: "#0F172A", borderWidth: 1, borderColor: "#38BDF8", paddingVertical: 12, borderRadius: 10, alignItems: "center" },
+  shareBtnText: { color: "#38BDF8", fontWeight: "800", fontSize: 14 },
+  btnText: { color: "#F8FAFC", fontWeight: "700" },
 });

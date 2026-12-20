@@ -138,7 +138,10 @@ function createHarness({ menuItems, settings }) {
 
   const mockDb = {
     db: {
-      runSync: (sql, params) => dbRuns.push({ sql, params }),
+      runSync: (sql, params) => {
+        dbRuns.push({ sql, params });
+        return { lastInsertRowId: dbRuns.length };
+      },
     },
     initDatabase: () => {},
     getSettings: () => currentSettings,
@@ -394,8 +397,9 @@ test("virtualizes 100 menu items, isolates modal typing, memoizes MenuCard on ca
     settleUpiBtn.props.onPress();
   });
 
-  assert.equal(harness.dbRuns.length, 1);
+  assert.equal(harness.dbRuns.length, 2);
   assert.deepEqual(harness.dbRuns[0].params, ["T1", 100, 5, 105, "UPI"]);
+  assert.deepEqual(harness.dbRuns[1].params, [1, "PaneerRoll", "☕", 2, 50, 100]);
   assert.equal(root.findAllByType("QRCode").length, 0, "QRCode must unmount when BillModal closes");
 
   // Add another item while BillModal is closed -> still no extra buildUpiUri or QRCode renders

@@ -25,6 +25,7 @@ const ModalMock = (props) =>
 ModalMock.displayName = "Modal";
 
 const mockReactNative = {
+  Alert: { alert: () => {} },
   Modal: ModalMock,
   Platform: { OS: "android" },
   Pressable: createHostComponent("Pressable"),
@@ -76,15 +77,20 @@ const mockDbModule = {
   db: {
     runSync: (...args) => {
       mockDbState.runSyncCalls.push(args);
+      return { lastInsertRowId: mockDbState.runSyncCalls.length };
     },
   },
   initDatabase: () => {},
   getSettings: () => mockDbState.settings,
   getMenuItems: () => mockDbState.menu,
   getTodayAnalytics: () => ({ summary: { revenue: 0, orders: 0 }, split: [] }),
+  loadOpenCarts: () => ({}),
+  saveOpenCart: () => {},
   addMenuItem: (item) => {
     mockDbState.addMenuItemCalls.push(item);
   },
+  updateMenuItem: () => {},
+  deleteMenuItem: () => {},
 };
 
 const originalLoad = Module._load;
@@ -299,7 +305,7 @@ test("Bill modal dismisses via close button, onRequestClose, and backdrop tap wi
   TestRenderer.act(() => {
     settleCashBtn.props.onPress();
   });
-  assert.equal(mockDbState.runSyncCalls.length, 1);
+  assert.equal(mockDbState.runSyncCalls.length, 2);
   assert.equal(getBillModal().props.visible, false);
 
   TestRenderer.act(() => {
@@ -358,7 +364,7 @@ test("Add-dish modal dismisses via onRequestClose, header close button, and Canc
   });
 
   const openAddModal = () => {
-    const addBtn = findTouchableByText(renderer.root, "+ Add to Menu");
+    const addBtn = findTouchableByText(renderer.root, "+ Add Dish");
     TestRenderer.act(() => {
       addBtn.props.onPress();
     });
@@ -374,7 +380,7 @@ test("Add-dish modal dismisses via onRequestClose, header close button, and Canc
   assert.equal(getAddModal().props.visible, true);
 
   const cancelBtn = findTouchableByText(getAddModal(), "Cancel");
-  const submitBtn = findTouchableByText(getAddModal(), "✓ Add to Menu List");
+  const submitBtn = findTouchableByText(getAddModal(), "✓ Add");
   assert.equal(cancelBtn.props.accessibilityRole, "button");
   assert.equal(submitBtn.props.accessibilityRole, "button");
 

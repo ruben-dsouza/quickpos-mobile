@@ -2,7 +2,13 @@ import * as SQLite from "expo-sqlite";
 export const db = SQLite.openDatabaseSync("quickpos.db");
 
 export interface MenuItem {
-  id: number; name: string; price: number; cost: number; category: string; emoji: string; is_veg: number;
+  id: number;
+  name: string;
+  price: number;
+  cost: number;
+  category: string;
+  emoji: string;
+  is_veg: number;
 }
 
 export interface RestaurantSettings {
@@ -13,17 +19,64 @@ export interface RestaurantSettings {
   is_configured: number;
 }
 
+export type AnalyticsPeriod = "day" | "month" | "year";
+
+export interface TopDish {
+  item_name: string;
+  emoji: string;
+  total_qty: number;
+  total_revenue: number;
+}
+
+export interface PeriodAnalytics {
+  revenue: number;
+  orders: number;
+  upiTotal: number;
+  cashTotal: number;
+  topDishes: TopDish[];
+}
+
+export interface CartEntry {
+  item: MenuItem;
+  qty: number;
+}
+
 export function initDatabase() {
   db.execSync(`
     PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS menu_items (
-      id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, price REAL NOT NULL,
-      cost REAL DEFAULT 0, category TEXT DEFAULT 'Menu', emoji TEXT DEFAULT '🍽️', is_veg INTEGER DEFAULT 1
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      price REAL NOT NULL,
+      cost REAL DEFAULT 0,
+      category TEXT DEFAULT 'Menu',
+      emoji TEXT DEFAULT '🍽️',
+      is_veg INTEGER DEFAULT 1
     );
     CREATE TABLE IF NOT EXISTS orders (
-      id INTEGER PRIMARY KEY AUTOINCREMENT, table_label TEXT NOT NULL, subtotal REAL NOT NULL,
-      gst_amount REAL DEFAULT 0, total REAL NOT NULL, payment_mode TEXT DEFAULT 'UPI',
-      status TEXT DEFAULT 'PAID', created_at TEXT DEFAULT (datetime('now', 'localtime'))
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      table_label TEXT NOT NULL,
+      subtotal REAL NOT NULL,
+      gst_amount REAL DEFAULT 0,
+      total REAL NOT NULL,
+      payment_mode TEXT DEFAULT 'UPI',
+      status TEXT DEFAULT 'PAID',
+      created_at TEXT DEFAULT (datetime('now', 'localtime'))
+    );
+    CREATE TABLE IF NOT EXISTS order_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_id INTEGER NOT NULL,
+      item_name TEXT NOT NULL,
+      emoji TEXT DEFAULT '🍽️',
+      qty INTEGER NOT NULL,
+      price REAL NOT NULL,
+      line_total REAL NOT NULL,
+      created_at TEXT DEFAULT (datetime('now', 'localtime'))
+    );
+    CREATE TABLE IF NOT EXISTS open_carts (
+      table_label TEXT PRIMARY KEY,
+      cart_json TEXT NOT NULL,
+      updated_at TEXT DEFAULT (datetime('now', 'localtime'))
     );
     CREATE TABLE IF NOT EXISTS settings (
       id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -33,6 +86,10 @@ export function initDatabase() {
       table_count INTEGER DEFAULT 6,
       is_configured INTEGER DEFAULT 0
     );
+    CREATE INDEX IF NOT EXISTS idx_orders_created_mode_total
+      ON orders (created_at, payment_mode, total);
+    CREATE INDEX IF NOT EXISTS idx_order_items_created_name
+      ON order_items (created_at, item_name);
     INSERT OR IGNORE INTO settings (id, restaurant_name, upi_id, gst_rate, table_count, is_configured)
     VALUES (1, 'QuickPOS', '', 5, 6, 0);
   `);
@@ -59,7 +116,52 @@ export function getMenuItems(): MenuItem[] {
 export function addMenuItem(item: Omit<MenuItem, "id">) {
   db.runSync(
     "INSERT INTO menu_items (name, price, cost, category, emoji, is_veg) VALUES (?, ?, ?, ?, ?, ?)",
-    [item.name, item.price, item.cost, item.category, item.emoji, item.is_veg]
+    [item.name.trim(), item.price, item.cost, item.category || "Menu", item.emoji, item.is_veg]
+  );
+}
+
+export function updateMenuItem(item: MenuItem) {
+  db.runSync(
+    "UPDATE menu_items SET name = ?, price = ?, cost = ?, category = ?, emoji = ?, is_veg = ? WHERE id = ?",
+    [item.name.trim(), item.price, item.cost, item.category || "Menu", item.emoji, item.is_veg, item.id]
+  );
+}
+
+export function deleteMenuItem(id: number) {
+  db.runSync("DELETE FROM menu_items WHERE id = ?", [id]);
+}
+
+export function loadOpenCarts(): Record<string, CartEntry[]> {
+  initDatabase();
+  const rows = db.getAllSync<{ table_label: string; cart_json: string }>(
+    "SELECT table_label, cart_json FROM open_carts"
+  );
+  const result: Record<string, CartEntry[]> = {};
+  for (const r of rows) {
+    try {
+      const parsed = JSON.parse(r.cart_json);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        result[r.table_label] = parsed;
+      }
+    } catch {
+      // Ignore malformed cart JSON
+    }
+  }
+  return result;
+}
+
+export function saveOpenCart(tableLabel: string, entries: CartEntry[]) {
+  if (!entries || entries.length === 0) {
+    db.runSync("DELETE FROM open_carts WHERE table_label = ?", [tableLabel]);
+    return;
+  }
+  db.runSync(
+    `INSERT INTO open_carts (table_label, cart_json, updated_at)
+     VALUES (?, ?, datetime('now', 'localtime'))
+     ON CONFLICT(table_label) DO UPDATE SET
+       cart_json = excluded.cart_json,
+       updated_at = excluded.updated_at`,
+    [tableLabel, JSON.stringify(entries)]
   );
 }
 
@@ -71,4 +173,37 @@ export function getTodayAnalytics() {
     "SELECT payment_mode, COALESCE(SUM(total), 0) as total FROM orders WHERE date(created_at) = date('now', 'localtime') GROUP BY payment_mode"
   );
   return { summary, split };
+}
+
+export function getAnalyticsByPeriod(period: AnalyticsPeriod): PeriodAnalytics {
+  initDatabase();
+  const dateFilter =
+    period === "day"
+      ? "date(created_at) = date('now', 'localtime')"
+      : period === "month"
+      ? "strftime('%Y-%m', created_at) = strftime('%Y-%m', 'now', 'localtime')"
+      : "strftime('%Y', created_at) = strftime('%Y', 'now', 'localtime')";
+
+  const summary = db.getFirstSync<{ revenue: number; orders: number }>(
+    `SELECT COALESCE(SUM(total), 0) as revenue, COUNT(*) as orders FROM orders WHERE ${dateFilter}`
+  );
+  const split = db.getAllSync<{ payment_mode: string; total: number }>(
+    `SELECT payment_mode, COALESCE(SUM(total), 0) as total FROM orders WHERE ${dateFilter} GROUP BY payment_mode`
+  );
+  const topDishes = db.getAllSync<TopDish>(
+    `SELECT item_name, MAX(emoji) as emoji, SUM(qty) as total_qty, SUM(line_total) as total_revenue
+     FROM order_items
+     WHERE ${dateFilter}
+     GROUP BY item_name
+     ORDER BY total_qty DESC, total_revenue DESC
+     LIMIT 15`
+  );
+
+  return {
+    revenue: summary?.revenue ?? 0,
+    orders: summary?.orders ?? 0,
+    upiTotal: split.find((s) => s.payment_mode === "UPI")?.total ?? 0,
+    cashTotal: split.find((c) => c.payment_mode === "CASH")?.total ?? 0,
+    topDishes,
+  };
 }

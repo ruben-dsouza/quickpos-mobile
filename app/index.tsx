@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from "react";
-import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, ScrollView, Share, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import QRCode from "react-native-qrcode-svg";
@@ -14,7 +14,10 @@ import {
   getSettings,
   getTodayAnalytics,
   initDatabase,
+  KotStatus,
   loadOpenCarts,
+  loadOpenKotStatuses,
+  setTableKotStatus,
   MenuItem,
   RestaurantSettings,
   saveOpenCart,
@@ -45,6 +48,7 @@ export default function QuickPOSScreen() {
   const [menu, setMenu] = useState<MenuItem[]>([]);
   const [selectedTable, setSelectedTable] = useState("T1");
   const [cartsByTable, setCartsByTable] = useState<Record<string, CartEntry[]>>({});
+  const [kotByTable, setKotByTable] = useState<Record<string, KotStatus>>({});
   const [todayRevenue, setTodayRevenue] = useState(0);
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -77,6 +81,7 @@ export default function QuickPOSScreen() {
     }
     setMenu(getMenuItems());
     setCartsByTable(loadOpenCarts());
+    setKotByTable(loadOpenKotStatuses());
     const stats = getTodayAnalytics();
     setTodayRevenue(stats.summary?.revenue ?? 0);
   }, [router]);
@@ -242,6 +247,25 @@ export default function QuickPOSScreen() {
     refreshData();
   };
 
+
+  const currentKot: KotStatus = kotByTable[selectedTable] ?? "PENDING";
+  const handleSetKot = (status: KotStatus) => {
+    setTableKotStatus(selectedTable, status);
+    setKotByTable((prev) => ({ ...prev, [selectedTable]: status }));
+  };
+
+  const handleShareKot = async () => {
+    const lines = [
+      "*** KOT - " + selectedTable + " ***",
+      "Status: " + currentKot,
+      "Time: " + new Date().toLocaleTimeString(),
+      "------------------------",
+      ...activeCart.map(({ item, qty }) => qty + " x " + item.name),
+      "------------------------",
+    ];
+    await Share.share({ message: lines.join("\n") });
+  };
+
   const hasValidUpi = isValidUpiId(settings.upi_id);
 
   return (
@@ -271,7 +295,7 @@ export default function QuickPOSScreen() {
               onPress={() => setSelectedTable(t)}
             >
               <Text style={styles.tableText}>
-                {t}{tableQty > 0 ? ` (${tableQty})` : ""}
+                {t}{tableQty > 0 ? ` (${tableQty})` : ""}{tableQty > 0 && kotByTable[t] === "SERVED" ? " ✓" : tableQty > 0 && kotByTable[t] === "PREPARING" ? " 🍳" : ""}
               </Text>
             </TouchableOpacity>
           );
@@ -482,6 +506,24 @@ export default function QuickPOSScreen() {
       >
         <Text style={styles.billSubHeader}>{settings.restaurant_name}</Text>
 
+        <View style={styles.kotBar}>
+          {(["PENDING", "PREPARING", "SERVED"] as KotStatus[]).map((st) => (
+            <TouchableOpacity
+              key={st}
+              style={[styles.kotChip, currentKot === st && styles.kotChipActive]}
+              accessibilityRole="button"
+              onPress={() => handleSetKot(st)}
+            >
+              <Text style={styles.kotChipText}>
+                {st === "PENDING" ? "Pending" : st === "PREPARING" ? "Preparing" : "Served"}
+              </Text>
+            </TouchableOpacity>
+          ))}
+          <TouchableOpacity style={styles.kotShareBtn} accessibilityRole="button" onPress={handleShareKot}>
+            <Text style={styles.kotShareText}>KOT</Text>
+          </TouchableOpacity>
+        </View>
+
         <ScrollView style={styles.billItemsList}>
           {activeCart.map(({ item, qty }) => (
             <View key={item.id} style={styles.billItemRow}>
@@ -656,5 +698,11 @@ const styles = StyleSheet.create({
   input: { backgroundColor: "#0F172A", color: "#F8FAFC", borderRadius: 10, padding: 12, fontSize: 15, marginTop: 6 },
   priceChip: { backgroundColor: "#0F172A", paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 },
   priceChipActive: { backgroundColor: "#059669" },
+  kotBar: { flexDirection: "row", gap: 6, marginBottom: 8 },
+  kotChip: { flex: 1, backgroundColor: "#0F172A", paddingVertical: 7, borderRadius: 8, alignItems: "center", borderWidth: 1, borderColor: "#334155" },
+  kotChipActive: { backgroundColor: "#059669", borderColor: "#10B981" },
+  kotChipText: { color: "#F8FAFC", fontSize: 11, fontWeight: "700" },
+  kotShareBtn: { backgroundColor: "#0F172A", paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "#F59E0B" },
+  kotShareText: { color: "#FBBF24", fontSize: 11, fontWeight: "800" },
   modalFooter: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 18 },
 });

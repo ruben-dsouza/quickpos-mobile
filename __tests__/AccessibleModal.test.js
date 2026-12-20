@@ -30,6 +30,7 @@ const mockReactNative = {
   Platform: { OS: "android" },
   Pressable: createHostComponent("Pressable"),
   ScrollView: createHostComponent("ScrollView"),
+  Share: { share: async () => ({}) },
   StatusBar: { currentHeight: 24 },
   StyleSheet: {
     create: (styles) => styles,
@@ -85,6 +86,8 @@ const mockDbModule = {
   getMenuItems: () => mockDbState.menu,
   getTodayAnalytics: () => ({ summary: { revenue: 0, orders: 0 }, split: [] }),
   loadOpenCarts: () => ({}),
+  loadOpenKotStatuses: () => ({}),
+  setTableKotStatus: () => {},
   saveOpenCart: () => {},
   addMenuItem: (item) => {
     mockDbState.addMenuItemCalls.push(item);

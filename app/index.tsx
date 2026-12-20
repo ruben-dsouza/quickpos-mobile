@@ -144,10 +144,17 @@ export default function QuickPOSScreen() {
 
   const handleSettleOrder = (mode: "UPI" | "CASH") => {
     if (grandTotal <= 0) return;
-    db.runSync(
+    const res = db.runSync(
       "INSERT INTO orders (table_label, subtotal, gst_amount, total, payment_mode) VALUES (?, ?, ?, ?, ?)",
       [selectedTable, subtotal, gst, grandTotal, mode]
     );
+    const orderId = res.lastInsertRowId;
+    for (const { item, qty } of activeCart) {
+      db.runSync(
+        "INSERT INTO order_items (order_id, item_name, emoji, qty, price, line_total) VALUES (?, ?, ?, ?, ?, ?)",
+        [orderId, item.name, item.emoji, qty, item.price, item.price * qty]
+      );
+    }
     clearCurrentTableCart();
     refreshData();
     AccessibilityInfo.announceForAccessibility(

@@ -118,6 +118,9 @@ function createTestHarness() {
           useCallback(fn) {
             return fn;
           },
+          useMemo(fn) {
+            return fn();
+          },
           setFocusEffect(fn) {
             focusEffectFn = fn;
           },
@@ -149,6 +152,9 @@ function createTestHarness() {
     useCallback(fn) {
       return activeScreen.useCallback(fn);
     },
+    useMemo(fn) {
+      return activeScreen.useMemo(fn);
+    },
   };
 
   const mocks = {
@@ -170,6 +176,9 @@ function createTestHarness() {
         alert: (title, message, buttons) => {
           alertCalls.push({ title, message, buttons });
         },
+      },
+      Share: {
+        share: async () => ({ action: "sharedAction" }),
       },
     },
     "react-native-safe-area-context": {
@@ -289,12 +298,12 @@ test("initDatabase runs DDL once per process, retries after failure, and guards 
     assert.throws(() => dbMod.initDatabase(), /Simulated SQLite execSync failure/);
     assert.equal(harness.sqlite.stats.byMethod.execSync, 1);
 
-    // Retry succeeds and executes the 6 DDL statements once
+    // Retry succeeds and executes the 9 DDL/init statements once
     harness.sqlite.stats.reset();
     dbMod.initDatabase();
     assert.equal(harness.sqlite.stats.byMethod.execSync, 1);
     assert.equal(harness.sqlite.stats.bridgeCalls, 1);
-    assert.equal(harness.sqlite.stats.statements, 6);
+    assert.equal(harness.sqlite.stats.statements, 9);
 
     // Subsequent calls execute 0 statements and 0 bridge calls
     harness.sqlite.stats.reset();
@@ -309,9 +318,16 @@ test("initDatabase runs DDL once per process, retries after failure, and guards 
       () => dbMod.saveSettings({ restaurant_name: "Cafe", upi_id: "cafe@upi", gst_rate: 5, table_count: 6 }),
       () => dbMod.getMenuItems(),
       () => dbMod.addMenuItem({ name: "Chai", price: 20, cost: 8, category: "Menu", emoji: "☕", is_veg: 1 }),
+      () => dbMod.updateMenuItem({ id: 1, name: "Chai", price: 25, cost: 10, category: "Menu", emoji: "☕", is_veg: 1 }),
+      () => dbMod.deleteMenuItem(999),
+      () => dbMod.loadOpenCarts(),
+      () => dbMod.saveOpenCart("T1", []),
       () => dbMod.getTodayRevenue(),
       () => dbMod.getTodayAnalytics(),
       () => dbMod.getAnalyticsByPeriod("day"),
+      () => dbMod.getRecentBills("day"),
+      () => dbMod.getOrderItems(1),
+      () => dbMod.voidOrder(999),
     ];
 
     for (const invoke of firstAccessChecks) {
@@ -341,7 +357,7 @@ test("QuickPOSScreen, SetupScreen, and AnalyticsScreen meet statement and bridge
     harness.sqlite.stats.reset();
     pos.focus();
     assert.equal(harness.sqlite.stats.byMethod.execSync, 1, "cold-start runs execSync once");
-    assert.equal(harness.sqlite.stats.statements, 7, "6 DDL + 1 SELECT settings");
+    assert.equal(harness.sqlite.stats.statements, 10, "9 DDL + 1 SELECT settings");
     assert.equal(harness.sqlite.stats.bridgeCalls, 2);
     assert.deepEqual(harness.routerCalls, [{ method: "replace", route: "/setup" }]);
 
@@ -372,19 +388,19 @@ test("QuickPOSScreen, SetupScreen, and AnalyticsScreen meet statement and bridge
     assert.equal(harness.alertCalls.length, 1);
     assert.equal(harness.alertCalls[0].title, "Saved");
 
-    // 3. Cold-start refreshData on configured store confirms execSync runs 1 time (6 DDL statements)
+    // 3. Cold-start refreshData on configured store confirms execSync runs 1 time (9 DDL statements)
     dbMod.resetInitStateForTests();
     harness.sqlite.stats.reset();
     pos.focus();
     assert.equal(harness.sqlite.stats.byMethod.execSync, 1);
-    assert.equal(harness.sqlite.stats.statements, 9, "6 DDL + 3 reads");
-    assert.equal(harness.sqlite.stats.bridgeCalls, 4);
+    assert.equal(harness.sqlite.stats.statements, 13, "9 DDL + 4 reads");
+    assert.equal(harness.sqlite.stats.bridgeCalls, 5);
 
-    // 4. Post-boot QuickPOSScreen focus refresh: 3 statements across 3 bridge calls (down from 14 across 6)
+    // 4. Post-boot QuickPOSScreen focus refresh: 4 statements across 4 bridge calls (settings, menu, open_carts, todayRevenue)
     harness.sqlite.stats.reset();
     pos.focus();
-    assert.equal(harness.sqlite.stats.statements, 3, "Post-boot focus refresh executes 3 statements");
-    assert.equal(harness.sqlite.stats.bridgeCalls, 3, "Post-boot focus refresh executes 3 bridge calls");
+    assert.equal(harness.sqlite.stats.statements, 4, "Post-boot focus refresh executes 4 statements");
+    assert.equal(harness.sqlite.stats.bridgeCalls, 4, "Post-boot focus refresh executes 4 bridge calls");
     assert.equal(harness.sqlite.stats.byMethod.execSync, 0);
     assert.ok(collectText(pos.getTree()).includes("Spice Corner Cafe"));
 
@@ -399,8 +415,11 @@ test("QuickPOSScreen, SetupScreen, and AnalyticsScreen meet statement and bridge
     });
     pos.focus();
 
-    // 5. handleAddDish: 1 statement across 1 bridge call (down from 15 across 7)
-    const addInput = findNodes(pos.getTree(), (n) => n.type === "TextInput")[0];
+    // 5. handleSaveDish (add): 1 statement across 1 bridge call
+    const addInput = findNodes(
+      pos.getTree(),
+      (n) => n.type === "TextInput" && n.props.placeholder && n.props.placeholder.includes("Dish Name")
+    )[0];
     addInput.props.onChangeText("Masala Dosa");
     const price100Btn = findNodes(
       pos.getTree(),
@@ -411,13 +430,13 @@ test("QuickPOSScreen, SetupScreen, and AnalyticsScreen meet statement and bridge
 
     const submitDishBtn = findNodes(
       pos.getTree(),
-      (n) => n.type === "TouchableOpacity" && collectText(n).includes("Add to Menu List")
+      (n) => n.type === "TouchableOpacity" && collectText(n).includes("✓ Add")
     )[0];
 
     harness.sqlite.stats.reset();
     submitDishBtn.props.onPress();
-    assert.equal(harness.sqlite.stats.statements, 1, "handleAddDish executes 1 statement");
-    assert.equal(harness.sqlite.stats.bridgeCalls, 1, "handleAddDish executes 1 bridge call");
+    assert.equal(harness.sqlite.stats.statements, 1, "handleSaveDish (add) executes 1 statement");
+    assert.equal(harness.sqlite.stats.bridgeCalls, 1, "handleSaveDish (add) executes 1 bridge call");
     assert.equal(harness.sqlite.stats.byMethod.runSync, 1);
     assert.equal(harness.sqlite.stats.byMethod.execSync, 0);
 
@@ -437,7 +456,7 @@ test("QuickPOSScreen, SetupScreen, and AnalyticsScreen meet statement and bridge
       )
       .run("T1", 500, 25, 525, "CASH");
 
-    // 6. handleSettleOrder (UPI): 3 statements across 3 bridge calls (orders + order_items + revenue)
+    // 6. handleSettleOrder (UPI): 4 statements across 4 bridge calls (orders + order_items + open_carts delete + revenue)
     menuCards[0].props.onPress(); // Add Masala Dosa (₹100 + 5% GST = ₹105) to cart
     pos.render();
     const paidUpiBtn = findNodes(
@@ -447,9 +466,9 @@ test("QuickPOSScreen, SetupScreen, and AnalyticsScreen meet statement and bridge
 
     harness.sqlite.stats.reset();
     paidUpiBtn.props.onPress();
-    assert.equal(harness.sqlite.stats.statements, 3, "handleSettleOrder executes 3 statements");
-    assert.equal(harness.sqlite.stats.bridgeCalls, 3, "handleSettleOrder executes 3 bridge calls");
-    assert.equal(harness.sqlite.stats.byMethod.runSync, 2);
+    assert.equal(harness.sqlite.stats.statements, 4, "handleSettleOrder executes 4 statements");
+    assert.equal(harness.sqlite.stats.bridgeCalls, 4, "handleSettleOrder executes 4 bridge calls");
+    assert.equal(harness.sqlite.stats.byMethod.runSync, 3);
     assert.equal(harness.sqlite.stats.byMethod.getFirstSync, 1);
     assert.equal(harness.sqlite.stats.byMethod.execSync, 0);
 
@@ -477,14 +496,14 @@ test("QuickPOSScreen, SetupScreen, and AnalyticsScreen meet statement and bridge
     )[0];
     harness.sqlite.stats.reset();
     paidCashBtn.props.onPress();
-    assert.equal(harness.sqlite.stats.statements, 3);
-    assert.equal(harness.sqlite.stats.bridgeCalls, 3);
+    assert.equal(harness.sqlite.stats.statements, 4);
+    assert.equal(harness.sqlite.stats.bridgeCalls, 4);
 
-    // 7. Post-boot AnalyticsScreen focus: 3 statements across 3 bridge calls (summary, split, topDishes)
+    // 7. Post-boot AnalyticsScreen focus: 4 statements across 4 bridge calls (summary, split, topDishes, recentBills)
     harness.sqlite.stats.reset();
     analytics.focus();
-    assert.equal(harness.sqlite.stats.statements, 3, "AnalyticsScreen focus executes 3 statements");
-    assert.equal(harness.sqlite.stats.bridgeCalls, 3, "AnalyticsScreen focus executes 3 bridge calls");
+    assert.equal(harness.sqlite.stats.statements, 4, "AnalyticsScreen focus executes 4 statements");
+    assert.equal(harness.sqlite.stats.bridgeCalls, 4, "AnalyticsScreen focus executes 4 bridge calls");
     assert.equal(harness.sqlite.stats.byMethod.execSync, 0);
 
     const analyticsText = collectText(analytics.getTree());

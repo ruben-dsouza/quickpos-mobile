@@ -54,6 +54,7 @@ function main() {
     // WCAG 2.2 SC 1.4.3 Contrast (Minimum) - Text >= 4.5:1
     { name: "Primary button text", fg: THEME.action.primary.foreground, bg: THEME.action.primary.background, min: 4.5, criterion: "SC 1.4.3" },
     { name: "Secondary button text", fg: THEME.action.secondary.foreground, bg: THEME.action.secondary.background, min: 4.5, criterion: "SC 1.4.3" },
+    { name: "Danger button text", fg: THEME.action.danger.foreground, bg: THEME.action.danger.background, min: 4.5, criterion: "SC 1.4.3" },
     { name: "Active chip text", fg: THEME.chip.selected.foreground, bg: THEME.chip.selected.background, min: 4.5, criterion: "SC 1.4.3" },
     { name: "Unselected chip text (screen)", fg: THEME.chip.unselectedOnScreen.foreground, bg: THEME.chip.unselectedOnScreen.background, min: 4.5, criterion: "SC 1.4.3" },
     { name: "Unselected chip text (card)", fg: THEME.chip.unselectedOnCard.foreground, bg: THEME.chip.unselectedOnCard.background, min: 4.5, criterion: "SC 1.4.3" },
@@ -72,6 +73,7 @@ function main() {
     { name: "AccentLight text on input", fg: THEME.text.accentLight, bg: THEME.surface.input, min: 4.5, criterion: "SC 1.4.3" },
     { name: "Warning text on card", fg: THEME.text.warning, bg: THEME.surface.card, min: 4.5, criterion: "SC 1.4.3" },
     { name: "Warning text on input", fg: THEME.text.warning, bg: THEME.surface.input, min: 4.5, criterion: "SC 1.4.3" },
+    { name: "Info text on input", fg: THEME.text.info, bg: THEME.surface.input, min: 4.5, criterion: "SC 1.4.3" },
     { name: "Tab bar active tint", fg: THEME.tabBar.activeTint, bg: THEME.tabBar.background, min: 4.5, criterion: "SC 1.4.3" },
     { name: "Tab bar inactive tint", fg: THEME.tabBar.inactiveTint, bg: THEME.tabBar.background, min: 4.5, criterion: "SC 1.4.3" },
 
@@ -86,6 +88,8 @@ function main() {
     { name: "Input focused border vs input fill", fg: THEME.input.focusBorder, bg: THEME.input.background, min: 3.0, criterion: "SC 1.4.11" },
     { name: "Warning border vs card", fg: THEME.border.warning, bg: THEME.surface.card, min: 3.0, criterion: "SC 1.4.11" },
     { name: "Warning border vs input fill", fg: THEME.border.warning, bg: THEME.surface.input, min: 3.0, criterion: "SC 1.4.11" },
+    { name: "Info border vs card", fg: THEME.border.info, bg: THEME.surface.card, min: 3.0, criterion: "SC 1.4.11" },
+    { name: "Info border vs input fill", fg: THEME.border.info, bg: THEME.surface.input, min: 3.0, criterion: "SC 1.4.11" },
   ];
 
   let failures = 0;

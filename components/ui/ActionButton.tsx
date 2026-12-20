@@ -9,7 +9,7 @@ import {
 } from "react-native";
 import { THEME } from "../../constants/theme";
 
-export type ActionButtonVariant = "primary" | "secondary";
+export type ActionButtonVariant = "primary" | "secondary" | "danger";
 
 export interface ActionButtonProps {
   label: string;

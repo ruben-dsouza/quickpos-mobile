@@ -25,6 +25,7 @@ export const THEME = {
     accent: "#10B981",
     accentLight: "#34D399",
     warning: "#FBBF24",
+    info: "#38BDF8",
   },
   border: {
     subtle: "#1E293B",
@@ -32,6 +33,7 @@ export const THEME = {
     input: "#94A3B8",
     inputFocus: "#10B981",
     warning: "#F59E0B",
+    info: "#38BDF8",
   },
   action: {
     primary: {
@@ -40,6 +42,10 @@ export const THEME = {
     },
     secondary: {
       background: "#334155",
+      foreground: "#F8FAFC",
+    },
+    danger: {
+      background: "#991B1B",
       foreground: "#F8FAFC",
     },
   },

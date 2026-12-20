@@ -17,9 +17,11 @@ export interface RestaurantSettings {
   gst_rate: number;
   table_count: number;
   is_configured: number;
+  owner_pin?: string;
 }
 
 export type AnalyticsPeriod = "day" | "month" | "year";
+export type KotStatus = "PENDING" | "PREPARING" | "SERVED";
 
 export interface TopDish {
   item_name: string;
@@ -93,6 +95,8 @@ export function initDatabase() {
     INSERT OR IGNORE INTO settings (id, restaurant_name, upi_id, gst_rate, table_count, is_configured)
     VALUES (1, 'QuickPOS', '', 5, 6, 0);
   `);
+  try { db.execSync("ALTER TABLE settings ADD COLUMN owner_pin TEXT DEFAULT ''"); } catch {}
+  try { db.execSync("ALTER TABLE open_carts ADD COLUMN kot_status TEXT DEFAULT 'PENDING'"); } catch {}
 }
 
 export function getSettings(): RestaurantSettings {
@@ -104,8 +108,8 @@ export function getSettings(): RestaurantSettings {
 export function saveSettings(s: Omit<RestaurantSettings, "is_configured">) {
   initDatabase();
   db.runSync(
-    "UPDATE settings SET restaurant_name = ?, upi_id = ?, gst_rate = ?, table_count = ?, is_configured = 1 WHERE id = 1",
-    [s.restaurant_name.trim() || "QuickPOS", s.upi_id.trim(), s.gst_rate, s.table_count]
+    "UPDATE settings SET restaurant_name = ?, upi_id = ?, gst_rate = ?, table_count = ?, owner_pin = ?, is_configured = 1 WHERE id = 1",
+    [s.restaurant_name.trim() || "QuickPOS", s.upi_id.trim(), s.gst_rate, s.table_count, (s.owner_pin ?? "").trim()]
   );
 }
 
@@ -257,4 +261,43 @@ export function getOrderItems(orderId: number): OrderItemRow[] {
 export function voidOrder(orderId: number) {
   db.runSync("DELETE FROM order_items WHERE order_id = ?", [orderId]);
   db.runSync("DELETE FROM orders WHERE id = ?", [orderId]);
+}
+
+
+export function loadOpenKotStatuses(): Record<string, KotStatus> {
+  initDatabase();
+  const rows = db.getAllSync<{ table_label: string; kot_status: string }>(
+    "SELECT table_label, kot_status FROM open_carts"
+  );
+  const result: Record<string, KotStatus> = {};
+  for (const r of rows) {
+    if (r.kot_status === "PREPARING" || r.kot_status === "SERVED") {
+      result[r.table_label] = r.kot_status;
+    } else {
+      result[r.table_label] = "PENDING";
+    }
+  }
+  return result;
+}
+
+export function setTableKotStatus(tableLabel: string, status: KotStatus) {
+  db.runSync(
+    "UPDATE open_carts SET kot_status = ?, updated_at = datetime('now', 'localtime') WHERE table_label = ?",
+    [status, tableLabel]
+  );
+}
+
+export function getOrdersChunk(limit: number, offset: number) {
+  return db.getAllSync<{
+    id: number;
+    table_label: string;
+    subtotal: number;
+    gst_amount: number;
+    total: number;
+    payment_mode: string;
+    created_at: string;
+  }>(
+    "SELECT id, table_label, subtotal, gst_amount, total, payment_mode, created_at FROM orders ORDER BY id DESC LIMIT ? OFFSET ?",
+    [limit, offset]
+  );
 }

@@ -3,6 +3,7 @@ import { Alert, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import QRCode from "react-native-qrcode-svg";
+import { AccessibleFormField } from "../components/AccessibleFormField";
 import { BRAND } from "../constants/brand";
 import {
   addMenuItem,
@@ -56,6 +57,8 @@ export default function QuickPOSScreen() {
   const [dishEmoji, setDishEmoji] = useState("☕");
   const [dishCategory, setDishCategory] = useState("Menu");
   const [isVeg, setIsVeg] = useState(1);
+  const [dishNameError, setDishNameError] = useState("");
+  const [dishPriceError, setDishPriceError] = useState("");
 
   const [showBillModal, setShowBillModal] = useState(false);
   const [showQrInBill, setShowQrInBill] = useState(false);
@@ -117,6 +120,8 @@ export default function QuickPOSScreen() {
     setDishEmoji("☕");
     setDishCategory("Menu");
     setIsVeg(1);
+    setDishNameError("");
+    setDishPriceError("");
     setShowDishModal(true);
   };
 
@@ -127,16 +132,44 @@ export default function QuickPOSScreen() {
     setDishEmoji(item.emoji);
     setDishCategory(item.category || "Menu");
     setIsVeg(item.is_veg);
+    setDishNameError("");
+    setDishPriceError("");
     setShowDishModal(true);
   };
 
+  const closeDishModal = () => {
+    setDishNameError("");
+    setDishPriceError("");
+    setShowDishModal(false);
+    setEditingItem(null);
+  };
+
   const handleSaveDish = () => {
-    const priceNum = parseFloat(dishPrice);
-    if (!dishName.trim() || Number.isNaN(priceNum) || priceNum <= 0) return;
+    const trimmedName = dishName.trim();
+    const trimmedPrice = dishPrice.trim();
+    const priceNum = Number(trimmedPrice);
+    let hasError = false;
+
+    if (!trimmedName) {
+      setDishNameError("Please enter a dish name.");
+      hasError = true;
+    } else {
+      setDishNameError("");
+    }
+
+    if (!trimmedPrice || !Number.isFinite(priceNum) || priceNum <= 0) {
+      setDishPriceError("Please enter a valid price greater than ₹0.");
+      hasError = true;
+    } else {
+      setDishPriceError("");
+    }
+
+    if (hasError) return;
+
     if (editingItem) {
       updateMenuItem({
         ...editingItem,
-        name: dishName.trim(),
+        name: trimmedName,
         price: priceNum,
         cost: Math.round(priceNum * 0.4),
         category: dishCategory,
@@ -145,7 +178,7 @@ export default function QuickPOSScreen() {
       });
     } else {
       addMenuItem({
-        name: dishName.trim(),
+        name: trimmedName,
         price: priceNum,
         cost: Math.round(priceNum * 0.4),
         category: dishCategory,
@@ -153,8 +186,7 @@ export default function QuickPOSScreen() {
         is_veg: isVeg,
       });
     }
-    setShowDishModal(false);
-    setEditingItem(null);
+    closeDishModal();
     refreshData();
   };
 
@@ -167,8 +199,7 @@ export default function QuickPOSScreen() {
         style: "destructive",
         onPress: () => {
           deleteMenuItem(editingItem.id);
-          setShowDishModal(false);
-          setEditingItem(null);
+          closeDishModal();
           refreshData();
         },
       },
@@ -371,9 +402,9 @@ export default function QuickPOSScreen() {
         </View>
       )}
 
-      <Modal visible={showDishModal} animationType="slide" transparent>
+      <Modal visible={showDishModal} animationType="slide" transparent onRequestClose={closeDishModal}>
         <View style={styles.modalBackdrop}>
-          <ScrollView contentContainerStyle={styles.modalScrollCenter}>
+          <ScrollView contentContainerStyle={styles.modalScrollCenter} keyboardShouldPersistTaps="handled">
             <View style={styles.modalCard}>
               <Text style={styles.modalTitle}>
                 {editingItem ? `Edit "${editingItem.name}"` : `Add Dish to ${settings.restaurant_name}`}
@@ -392,6 +423,8 @@ export default function QuickPOSScreen() {
                           setDishEmoji(p.emoji);
                           setIsVeg(p.veg);
                           setDishCategory(p.category);
+                          setDishNameError("");
+                          setDishPriceError("");
                         }}
                       >
                         <Text style={styles.presetText}>{p.emoji} {p.name} (₹{p.price})</Text>
@@ -425,28 +458,40 @@ export default function QuickPOSScreen() {
                   <Text style={styles.btnText}>🔴 Non-Veg</Text>
                 </TouchableOpacity>
               </View>
-              <TextInput
-                style={styles.input}
-                placeholder="Dish Name (e.g., Paneer Roll)"
-                placeholderTextColor="#64748B"
+              <AccessibleFormField
+                label="Dish Name"
+                placeholder="e.g., Paneer Roll"
+                hint="Enter the name of the dish to add to your menu."
                 value={dishName}
-                onChangeText={setDishName}
+                onChangeText={(text) => {
+                  setDishName(text);
+                  if (dishNameError) setDishNameError("");
+                }}
+                error={dishNameError}
+                inputStyle={styles.input}
               />
-              <Text style={styles.label}>Price (₹):</Text>
-              <TextInput
-                style={styles.input}
+              <AccessibleFormField
+                label="Price (₹)"
                 placeholder="Enter price"
-                placeholderTextColor="#64748B"
+                hint="Enter a price greater than ₹0 or pick a quick price below."
                 keyboardType="numeric"
                 value={dishPrice}
-                onChangeText={setDishPrice}
+                onChangeText={(text) => {
+                  setDishPrice(text);
+                  if (dishPriceError) setDishPriceError("");
+                }}
+                error={dishPriceError}
+                inputStyle={styles.input}
               />
               <View style={[styles.rowWrap, { marginTop: 8 }]}>
                 {QUICK_PRICES.map((amt) => (
                   <TouchableOpacity
                     key={amt}
                     style={[styles.priceChip, Number(dishPrice) === amt && styles.priceChipActive]}
-                    onPress={() => setDishPrice(String(amt))}
+                    onPress={() => {
+                      setDishPrice(String(amt));
+                      if (dishPriceError) setDishPriceError("");
+                    }}
                   >
                     <Text style={styles.btnText}>₹{amt}</Text>
                   </TouchableOpacity>
@@ -458,7 +503,7 @@ export default function QuickPOSScreen() {
                     <Text style={styles.btnText}>Delete</Text>
                   </TouchableOpacity>
                 )}
-                <TouchableOpacity style={styles.clearBtn} onPress={() => setShowDishModal(false)}>
+                <TouchableOpacity style={styles.clearBtn} onPress={closeDishModal}>
                   <Text style={styles.btnText}>Cancel</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={styles.payBtn} onPress={handleSaveDish}>
@@ -651,7 +696,7 @@ const styles = StyleSheet.create({
   rowWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   emojiBtn: { backgroundColor: "#0F172A", padding: 8, borderRadius: 8 },
   emojiBtnActive: { borderWidth: 2, borderColor: "#10B981" },
-  input: { backgroundColor: "#0F172A", color: "#F8FAFC", borderRadius: 10, padding: 12, fontSize: 15, marginTop: 6 },
+  input: { fontSize: 15 },
   priceChip: { backgroundColor: "#0F172A", paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 },
   priceChipActive: { backgroundColor: "#059669" },
   modalFooter: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 18 },

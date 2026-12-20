@@ -441,7 +441,7 @@ test("QuickPOSScreen, SetupScreen, and AnalyticsScreen meet statement and bridge
     pos.render();
     const paidUpiBtn = findNodes(
       pos.getTree(),
-      (n) => n.type === "TouchableOpacity" && collectText(n).includes("Paid UPI")
+      (n) => n.type === "TouchableOpacity" && collectText(n).includes("Settle UPI")
     )[0];
 
     harness.sqlite.stats.reset();
@@ -455,7 +455,7 @@ test("QuickPOSScreen, SetupScreen, and AnalyticsScreen meet statement and bridge
     pos.render();
     assert.ok(collectText(pos.getTree()).includes("Today: ₹105"), "todayRevenue updated to ₹105");
     assert.equal(
-      findNodes(pos.getTree(), (n) => n.type === "TouchableOpacity" && collectText(n) === "Bill & UPI QR").length,
+      findNodes(pos.getTree(), (n) => n.type === "TouchableOpacity" && collectText(n) === "View Bill").length,
       0,
       "cart is cleared after settlement"
     );
@@ -472,7 +472,7 @@ test("QuickPOSScreen, SetupScreen, and AnalyticsScreen meet statement and bridge
     pos.render();
     const paidCashBtn = findNodes(
       pos.getTree(),
-      (n) => n.type === "TouchableOpacity" && collectText(n).includes("Paid Cash")
+      (n) => n.type === "TouchableOpacity" && collectText(n).includes("Settle Cash")
     )[0];
     harness.sqlite.stats.reset();
     paidCashBtn.props.onPress();

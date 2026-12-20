@@ -9,13 +9,20 @@
     "android": {
       "package": "com.quickpos.app",
       "adaptiveIcon": {
-        "backgroundColor": "#0B1120"
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#FFFFFF"
       }
     },
     "plugins": [
       "expo-router",
       "expo-sqlite",
       "expo-secure-store"
-    ]
+    ],
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#FFFFFF"
+    }
   }
 }

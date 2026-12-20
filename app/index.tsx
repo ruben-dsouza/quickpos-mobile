@@ -1,22 +1,35 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import QRCode from "react-native-qrcode-svg";
 import { BRAND } from "../constants/brand";
-import { addMenuItem, db, getMenuItems, getSettings, getTodayAnalytics, initDatabase, MenuItem, RestaurantSettings } from "../lib/db";
+import {
+  addMenuItem,
+  CartEntry,
+  db,
+  deleteMenuItem,
+  getMenuItems,
+  getSettings,
+  getTodayAnalytics,
+  initDatabase,
+  loadOpenCarts,
+  MenuItem,
+  RestaurantSettings,
+  saveOpenCart,
+  updateMenuItem,
+} from "../lib/db";
 import { isValidUpiId, tryBuildUpiUri } from "../lib/upi";
 
 const QUICK_PRICES = [15, 20, 30, 50, 80, 100, 150, 200];
 const EMOJIS = ["☕", "🍔", "🫓", "🍜", "🍛", "🍪", "🍲", "🍹"];
+const CATEGORIES = ["Menu", "Starters", "Mains", "Beverages", "Desserts"];
 const DISH_PRESETS = [
-  { name: "Masala Chai", price: 20, emoji: "☕", veg: 1 },
-  { name: "Vada Pav", price: 20, emoji: "🍔", veg: 1 },
-  { name: "Masala Dosa", price: 70, emoji: "🫓", veg: 1 },
-  { name: "Chicken Fried Rice", price: 140, emoji: "🍜", veg: 0 },
+  { name: "Masala Chai", price: 20, emoji: "☕", veg: 1, category: "Beverages" },
+  { name: "Vada Pav", price: 20, emoji: "🍔", veg: 1, category: "Starters" },
+  { name: "Masala Dosa", price: 70, emoji: "🫓", veg: 1, category: "Mains" },
+  { name: "Chicken Fried Rice", price: 140, emoji: "🍜", veg: 0, category: "Mains" },
 ];
-
-type CartEntry = { item: MenuItem; qty: number };
 
 export default function QuickPOSScreen() {
   const router = useRouter();
@@ -33,10 +46,15 @@ export default function QuickPOSScreen() {
   const [cartsByTable, setCartsByTable] = useState<Record<string, CartEntry[]>>({});
   const [todayRevenue, setTodayRevenue] = useState(0);
 
-  const [showAddModal, setShowAddModal] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState("All");
+
+  const [showDishModal, setShowDishModal] = useState(false);
+  const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
   const [dishName, setDishName] = useState("");
-  const [dishPrice, setDishPrice] = useState(50);
+  const [dishPrice, setDishPrice] = useState("50");
   const [dishEmoji, setDishEmoji] = useState("☕");
+  const [dishCategory, setDishCategory] = useState("Menu");
   const [isVeg, setIsVeg] = useState(1);
 
   const [showBillModal, setShowBillModal] = useState(false);
@@ -58,6 +76,7 @@ export default function QuickPOSScreen() {
       return;
     }
     setMenu(getMenuItems());
+    setCartsByTable(loadOpenCarts());
     const stats = getTodayAnalytics();
     setTodayRevenue(stats.summary?.revenue ?? 0);
   }, [router]);
@@ -73,51 +92,126 @@ export default function QuickPOSScreen() {
     "Parcel",
   ];
 
+  const availableCategories = useMemo(() => {
+    const found = new Set<string>(["All"]);
+    for (const item of menu) {
+      if (item.category) found.add(item.category);
+    }
+    return Array.from(found);
+  }, [menu]);
+
+  const filteredMenu = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return menu.filter((item) => {
+      const catMatch = selectedCategory === "All" || item.category === selectedCategory;
+      const textMatch = !q || item.name.toLowerCase().includes(q);
+      return catMatch && textMatch;
+    });
+  }, [menu, searchQuery, selectedCategory]);
+
   const activeCart = cartsByTable[selectedTable] ?? [];
 
-  const handleAddDish = () => {
-    if (!dishName.trim() || dishPrice <= 0) return;
-    addMenuItem({
-      name: dishName.trim(),
-      price: dishPrice,
-      cost: Math.round(dishPrice * 0.4),
-      category: "Menu",
-      emoji: dishEmoji,
-      is_veg: isVeg,
-    });
+  const openAddModal = () => {
+    setEditingItem(null);
     setDishName("");
-    setDishPrice(50);
+    setDishPrice("50");
+    setDishEmoji("☕");
+    setDishCategory("Menu");
+    setIsVeg(1);
+    setShowDishModal(true);
+  };
+
+  const openEditModal = (item: MenuItem) => {
+    setEditingItem(item);
+    setDishName(item.name);
+    setDishPrice(String(item.price));
+    setDishEmoji(item.emoji);
+    setDishCategory(item.category || "Menu");
+    setIsVeg(item.is_veg);
+    setShowDishModal(true);
+  };
+
+  const handleSaveDish = () => {
+    const priceNum = parseFloat(dishPrice);
+    if (!dishName.trim() || Number.isNaN(priceNum) || priceNum <= 0) return;
+    if (editingItem) {
+      updateMenuItem({
+        ...editingItem,
+        name: dishName.trim(),
+        price: priceNum,
+        cost: Math.round(priceNum * 0.4),
+        category: dishCategory,
+        emoji: dishEmoji,
+        is_veg: isVeg,
+      });
+    } else {
+      addMenuItem({
+        name: dishName.trim(),
+        price: priceNum,
+        cost: Math.round(priceNum * 0.4),
+        category: dishCategory,
+        emoji: dishEmoji,
+        is_veg: isVeg,
+      });
+    }
+    setShowDishModal(false);
+    setEditingItem(null);
     refreshData();
-    setShowAddModal(false);
+  };
+
+  const handleDeleteDish = () => {
+    if (!editingItem) return;
+    Alert.alert("Delete Dish", `Remove "${editingItem.name}" from your menu?`, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: () => {
+          deleteMenuItem(editingItem.id);
+          setShowDishModal(false);
+          setEditingItem(null);
+          refreshData();
+        },
+      },
+    ]);
+  };
+
+  const updateCartAndPersist = (tableLabel: string, updated: CartEntry[]) => {
+    saveOpenCart(tableLabel, updated);
+    setCartsByTable((prev) => {
+      const next = { ...prev };
+      if (updated.length === 0) {
+        delete next[tableLabel];
+      } else {
+        next[tableLabel] = updated;
+      }
+      return next;
+    });
   };
 
   const addToCart = (item: MenuItem) => {
-    setCartsByTable((prev) => {
-      const current = prev[selectedTable] ?? [];
-      const existing = current.find((c) => c.item.id === item.id);
-      const updated = existing
-        ? current.map((c) => (c.item.id === item.id ? { ...c, qty: c.qty + 1 } : c))
-        : [...current, { item, qty: 1 }];
-      return { ...prev, [selectedTable]: updated };
-    });
+    const current = cartsByTable[selectedTable] ?? [];
+    const existing = current.find((c) => c.item.id === item.id);
+    const updated = existing
+      ? current.map((c) => (c.item.id === item.id ? { ...c, qty: c.qty + 1 } : c))
+      : [...current, { item, qty: 1 }];
+    updateCartAndPersist(selectedTable, updated);
   };
 
   const updateItemQty = (itemId: number, delta: number) => {
-    setCartsByTable((prev) => {
-      const current = prev[selectedTable] ?? [];
-      const updated = current
-        .map((c) => (c.item.id === itemId ? { ...c, qty: c.qty + delta } : c))
-        .filter((c) => c.qty > 0);
-      if (updated.length === 0) {
-        setShowBillModal(false);
-        setShowQrInBill(false);
-      }
-      return { ...prev, [selectedTable]: updated };
-    });
+    const current = cartsByTable[selectedTable] ?? [];
+    const updated = current
+      .map((c) => (c.item.id === itemId ? { ...c, qty: c.qty + delta } : c))
+      .filter((c) => c.qty > 0);
+    if (updated.length === 0) {
+      setShowBillModal(false);
+      setShowQrInBill(false);
+    }
+    updateCartAndPersist(selectedTable, updated);
   };
 
   const clearCurrentTableCart = () => {
-    setCartsByTable((prev) => ({ ...prev, [selectedTable]: [] }));
+    updateCartAndPersist(selectedTable, []);
     setShowBillModal(false);
     setShowQrInBill(false);
   };
@@ -179,8 +273,8 @@ export default function QuickPOSScreen() {
           <Text style={styles.brandTitle} numberOfLines={1}>{settings.restaurant_name}</Text>
           <Text style={styles.subText}>Offline SQLite • Today: ₹{todayRevenue.toFixed(0)}</Text>
         </View>
-        <TouchableOpacity style={styles.addBtn} onPress={() => setShowAddModal(true)}>
-          <Text style={styles.addBtnText}>+ Add to Menu</Text>
+        <TouchableOpacity style={styles.addBtn} onPress={openAddModal}>
+          <Text style={styles.addBtnText}>+ Add Dish</Text>
         </TouchableOpacity>
       </View>
 
@@ -206,21 +300,58 @@ export default function QuickPOSScreen() {
         })}
       </ScrollView>
 
-      <ScrollView style={styles.menuArea}>
+      {menu.length > 0 && (
+        <View style={styles.filterSection}>
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Search dishes..."
+            placeholderTextColor="#64748B"
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+          />
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.catRow}>
+            {availableCategories.map((cat) => {
+              const active = selectedCategory === cat;
+              return (
+                <TouchableOpacity
+                  key={cat}
+                  style={[styles.catChip, active && styles.catChipActive]}
+                  onPress={() => setSelectedCategory(cat)}
+                >
+                  <Text style={[styles.catText, active && styles.catTextActive]}>{cat}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
+
+      <ScrollView style={styles.menuArea} showsVerticalScrollIndicator={false}>
         {menu.length === 0 ? (
           <View style={styles.emptyBox}>
             <Text style={styles.emptyTitle}>No menu items yet</Text>
             <Text style={styles.emptySub}>Tap below to add your dishes and prices in seconds.</Text>
-            <TouchableOpacity style={styles.addBtnLarge} onPress={() => setShowAddModal(true)}>
+            <TouchableOpacity style={styles.addBtnLarge} onPress={openAddModal}>
               <Text style={styles.addBtnText}>+ Add to Menu</Text>
             </TouchableOpacity>
           </View>
+        ) : filteredMenu.length === 0 ? (
+          <View style={styles.emptyBox}>
+            <Text style={styles.emptyTitle}>No matching dishes</Text>
+            <Text style={styles.emptySub}>Try a different search or category filter.</Text>
+          </View>
         ) : (
           <View style={styles.grid}>
-            {menu.map((item) => {
+            {filteredMenu.map((item) => {
               const inCartQty = activeCart.find((c) => c.item.id === item.id)?.qty ?? 0;
               return (
-                <TouchableOpacity key={item.id} style={styles.menuCard} onPress={() => addToCart(item)}>
+                <TouchableOpacity
+                  key={item.id}
+                  style={styles.menuCard}
+                  onPress={() => addToCart(item)}
+                  onLongPress={() => openEditModal(item)}
+                  delayLongPress={320}
+                >
                   <View style={styles.cardTopRow}>
                     <Text style={styles.emoji}>{item.emoji}</Text>
                     {inCartQty > 0 && (
@@ -230,11 +361,17 @@ export default function QuickPOSScreen() {
                     )}
                   </View>
                   <Text style={styles.itemName} numberOfLines={1}>{item.is_veg ? "🟢" : "🔴"} {item.name}</Text>
-                  <Text style={styles.itemPrice}>₹{item.price}</Text>
+                  <View style={styles.priceCatRow}>
+                    <Text style={styles.itemPrice}>₹{item.price}</Text>
+                    <Text style={styles.itemCatHint}>{item.category}</Text>
+                  </View>
                 </TouchableOpacity>
               );
             })}
           </View>
+        )}
+        {menu.length > 0 && (
+          <Text style={styles.longPressHint}>Tip: Long-press any dish card to edit or delete it.</Text>
         )}
       </ScrollView>
 
@@ -257,44 +394,102 @@ export default function QuickPOSScreen() {
         </View>
       )}
 
-      <Modal visible={showAddModal} animationType="slide" transparent>
+      <Modal visible={showDishModal} animationType="slide" transparent>
         <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Add Dish to {settings.restaurant_name}</Text>
-            <Text style={styles.label}>Quick Tap Presets:</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              {DISH_PRESETS.map((p) => (
-                <TouchableOpacity key={p.name} style={styles.presetChip} onPress={() => { setDishName(p.name); setDishPrice(p.price); setDishEmoji(p.emoji); setIsVeg(p.veg); }}>
-                  <Text style={styles.presetText}>{p.emoji} {p.name} (₹{p.price})</Text>
+          <ScrollView contentContainerStyle={styles.modalScrollCenter}>
+            <View style={styles.modalCard}>
+              <Text style={styles.modalTitle}>
+                {editingItem ? `Edit "${editingItem.name}"` : `Add Dish to ${settings.restaurant_name}`}
+              </Text>
+              {!editingItem && (
+                <>
+                  <Text style={styles.label}>Quick Tap Presets:</Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                    {DISH_PRESETS.map((p) => (
+                      <TouchableOpacity
+                        key={p.name}
+                        style={styles.presetChip}
+                        onPress={() => {
+                          setDishName(p.name);
+                          setDishPrice(String(p.price));
+                          setDishEmoji(p.emoji);
+                          setIsVeg(p.veg);
+                          setDishCategory(p.category);
+                        }}
+                      >
+                        <Text style={styles.presetText}>{p.emoji} {p.name} (₹{p.price})</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                </>
+              )}
+              <Text style={styles.label}>Pick Icon:</Text>
+              <View style={styles.rowWrap}>
+                {EMOJIS.map((em) => (
+                  <TouchableOpacity key={em} style={[styles.emojiBtn, dishEmoji === em && styles.emojiBtnActive]} onPress={() => setDishEmoji(em)}>
+                    <Text style={{ fontSize: 22 }}>{em}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <Text style={styles.label}>Category:</Text>
+              <View style={styles.rowWrap}>
+                {CATEGORIES.map((cat) => (
+                  <TouchableOpacity key={cat} style={[styles.priceChip, dishCategory === cat && styles.priceChipActive]} onPress={() => setDishCategory(cat)}>
+                    <Text style={styles.btnText}>{cat}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <Text style={styles.label}>Type:</Text>
+              <View style={styles.rowWrap}>
+                <TouchableOpacity style={[styles.priceChip, isVeg === 1 && styles.priceChipActive]} onPress={() => setIsVeg(1)}>
+                  <Text style={styles.btnText}>🟢 Veg</Text>
                 </TouchableOpacity>
-              ))}
-            </ScrollView>
-            <Text style={styles.label}>Pick Icon:</Text>
-            <View style={styles.rowWrap}>
-              {EMOJIS.map((em) => (
-                <TouchableOpacity key={em} style={[styles.emojiBtn, dishEmoji === em && styles.emojiBtnActive]} onPress={() => setDishEmoji(em)}>
-                  <Text style={{ fontSize: 22 }}>{em}</Text>
+                <TouchableOpacity style={[styles.priceChip, isVeg === 0 && styles.priceChipActive]} onPress={() => setIsVeg(0)}>
+                  <Text style={styles.btnText}>🔴 Non-Veg</Text>
                 </TouchableOpacity>
-              ))}
-            </View>
-            <TextInput style={styles.input} placeholder="Dish Name (e.g., Paneer Roll)" placeholderTextColor="#64748B" value={dishName} onChangeText={setDishName} />
-            <Text style={styles.label}>Price: ₹{dishPrice}</Text>
-            <View style={styles.rowWrap}>
-              {QUICK_PRICES.map((amt) => (
-                <TouchableOpacity key={amt} style={[styles.priceChip, dishPrice === amt && styles.priceChipActive]} onPress={() => setDishPrice(amt)}>
-                  <Text style={styles.btnText}>₹{amt}</Text>
+              </View>
+              <TextInput
+                style={styles.input}
+                placeholder="Dish Name (e.g., Paneer Roll)"
+                placeholderTextColor="#64748B"
+                value={dishName}
+                onChangeText={setDishName}
+              />
+              <Text style={styles.label}>Price (₹):</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="Enter price"
+                placeholderTextColor="#64748B"
+                keyboardType="numeric"
+                value={dishPrice}
+                onChangeText={setDishPrice}
+              />
+              <View style={[styles.rowWrap, { marginTop: 8 }]}>
+                {QUICK_PRICES.map((amt) => (
+                  <TouchableOpacity
+                    key={amt}
+                    style={[styles.priceChip, Number(dishPrice) === amt && styles.priceChipActive]}
+                    onPress={() => setDishPrice(String(amt))}
+                  >
+                    <Text style={styles.btnText}>₹{amt}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <View style={styles.modalFooter}>
+                {editingItem && (
+                  <TouchableOpacity style={styles.deleteBtn} onPress={handleDeleteDish}>
+                    <Text style={styles.btnText}>Delete</Text>
+                  </TouchableOpacity>
+                )}
+                <TouchableOpacity style={styles.clearBtn} onPress={() => setShowDishModal(false)}>
+                  <Text style={styles.btnText}>Cancel</Text>
                 </TouchableOpacity>
-              ))}
+                <TouchableOpacity style={styles.payBtn} onPress={handleSaveDish}>
+                  <Text style={styles.btnText}>{editingItem ? "Save Changes" : "✓ Add"}</Text>
+                </TouchableOpacity>
+              </View>
             </View>
-            <View style={styles.modalFooter}>
-              <TouchableOpacity style={styles.clearBtn} onPress={() => setShowAddModal(false)}>
-                <Text style={styles.btnText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.payBtn} onPress={handleAddDish}>
-                <Text style={styles.btnText}>✓ Add to Menu List</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
+          </ScrollView>
         </View>
       </Modal>
 
@@ -406,17 +601,24 @@ export default function QuickPOSScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#0B1120", paddingHorizontal: 16, paddingBottom: 12 },
-  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 14 },
+  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 },
   brandTitle: { color: "#F8FAFC", fontSize: 22, fontWeight: "800" },
   subText: { color: "#10B981", fontSize: 12, marginTop: 2 },
   addBtn: { backgroundColor: "#10B981", paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10 },
   addBtnLarge: { backgroundColor: "#10B981", paddingHorizontal: 22, paddingVertical: 14, borderRadius: 12, marginTop: 14 },
-  addBtnText: { color: "#052E16", fontWeight: "800", fontSize: 15 },
-  tableRow: { maxHeight: 48, marginBottom: 14 },
+  addBtnText: { color: "#052E16", fontWeight: "800", fontSize: 14 },
+  tableRow: { maxHeight: 46, marginBottom: 10 },
   tableChip: { backgroundColor: "#1E293B", paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, marginRight: 8 },
   tableChipOccupied: { backgroundColor: "#1E3A2F", borderWidth: 1, borderColor: "#10B981" },
   tableChipActive: { backgroundColor: "#059669" },
   tableText: { color: "#F8FAFC", fontWeight: "700" },
+  filterSection: { marginBottom: 10 },
+  searchInput: { backgroundColor: "#1E293B", color: "#F8FAFC", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, marginBottom: 8 },
+  catRow: { maxHeight: 38 },
+  catChip: { backgroundColor: "#1E293B", paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, marginRight: 8 },
+  catChipActive: { backgroundColor: "#059669" },
+  catText: { color: "#94A3B8", fontSize: 13, fontWeight: "700" },
+  catTextActive: { color: "#F8FAFC" },
   menuArea: { flex: 1 },
   emptyBox: { borderWidth: 1, borderStyle: "dashed", borderColor: "#334155", borderRadius: 16, padding: 32, alignItems: "center", marginTop: 24 },
   emptyTitle: { color: "#F8FAFC", fontSize: 18, fontWeight: "700" },
@@ -428,17 +630,22 @@ const styles = StyleSheet.create({
   qtyBadge: { backgroundColor: "#10B981", borderRadius: 12, paddingHorizontal: 8, paddingVertical: 2 },
   qtyBadgeText: { color: "#052E16", fontWeight: "800", fontSize: 12 },
   itemName: { color: "#F8FAFC", fontSize: 15, fontWeight: "700" },
-  itemPrice: { color: "#34D399", fontSize: 18, fontWeight: "800", marginTop: 4 },
+  priceCatRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 4 },
+  itemPrice: { color: "#34D399", fontSize: 18, fontWeight: "800" },
+  itemCatHint: { color: "#64748B", fontSize: 11, fontWeight: "600" },
+  longPressHint: { color: "#64748B", fontSize: 11, textAlign: "center", marginTop: 12, marginBottom: 8 },
   cartBar: { backgroundColor: "#1E293B", padding: 14, borderRadius: 14, flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   cartLabel: { color: "#94A3B8", fontSize: 12 },
   cartTotal: { color: "#F8FAFC", fontSize: 20, fontWeight: "800" },
   cartActions: { flexDirection: "row", gap: 8 },
   clearBtn: { backgroundColor: "#334155", paddingHorizontal: 14, paddingVertical: 12, borderRadius: 10 },
+  deleteBtn: { backgroundColor: "#991B1B", paddingHorizontal: 14, paddingVertical: 12, borderRadius: 10, marginRight: "auto" },
   payBtn: { backgroundColor: "#10B981", paddingHorizontal: 16, paddingVertical: 12, borderRadius: 10 },
   payBtnDisabled: { backgroundColor: "#475569", opacity: 0.55 },
   btnText: { color: "#F8FAFC", fontWeight: "700" },
   modalBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.78)", justifyContent: "center", padding: 16 },
-  modalCard: { backgroundColor: "#1E293B", borderRadius: 16, padding: 18, maxHeight: "90%" },
+  modalScrollCenter: { flexGrow: 1, justifyContent: "center" },
+  modalCard: { backgroundColor: "#1E293B", borderRadius: 16, padding: 18, maxHeight: "94%" },
   modalTitle: { color: "#F8FAFC", fontSize: 18, fontWeight: "800" },
   billHeaderRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 10 },
   billSubHeader: { color: "#10B981", fontSize: 12, marginTop: 2 },
@@ -473,7 +680,7 @@ const styles = StyleSheet.create({
   rowWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   emojiBtn: { backgroundColor: "#0F172A", padding: 8, borderRadius: 8 },
   emojiBtnActive: { borderWidth: 2, borderColor: "#10B981" },
-  input: { backgroundColor: "#0F172A", color: "#F8FAFC", borderRadius: 10, padding: 12, fontSize: 16, marginTop: 12 },
+  input: { backgroundColor: "#0F172A", color: "#F8FAFC", borderRadius: 10, padding: 12, fontSize: 15, marginTop: 6 },
   priceChip: { backgroundColor: "#0F172A", paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 },
   priceChipActive: { backgroundColor: "#059669" },
   modalFooter: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 18 },

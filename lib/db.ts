@@ -41,7 +41,14 @@ export interface CartEntry {
   qty: number;
 }
 
+let dbInitialized = false;
+
+export function resetInitStateForTests() {
+  dbInitialized = false;
+}
+
 export function initDatabase() {
+  if (dbInitialized) return;
   db.execSync(`
     PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS menu_items (
@@ -93,6 +100,7 @@ export function initDatabase() {
     INSERT OR IGNORE INTO settings (id, restaurant_name, upi_id, gst_rate, table_count, is_configured)
     VALUES (1, 'QuickPOS', '', 5, 6, 0);
   `);
+  dbInitialized = true;
 }
 
 export function getSettings(): RestaurantSettings {
@@ -110,17 +118,23 @@ export function saveSettings(s: Omit<RestaurantSettings, "is_configured">) {
 }
 
 export function getMenuItems(): MenuItem[] {
+  initDatabase();
   return db.getAllSync<MenuItem>("SELECT * FROM menu_items ORDER BY id DESC");
 }
 
-export function addMenuItem(item: Omit<MenuItem, "id">) {
-  db.runSync(
+export function addMenuItem(item: Omit<MenuItem, "id">): MenuItem {
+  initDatabase();
+  const trimmedName = item.name.trim();
+  const category = item.category || "Menu";
+  const result = db.runSync(
     "INSERT INTO menu_items (name, price, cost, category, emoji, is_veg) VALUES (?, ?, ?, ?, ?, ?)",
-    [item.name.trim(), item.price, item.cost, item.category || "Menu", item.emoji, item.is_veg]
+    [trimmedName, item.price, item.cost, category, item.emoji, item.is_veg]
   );
+  return { id: Number(result.lastInsertRowId), ...item, name: trimmedName, category };
 }
 
 export function updateMenuItem(item: MenuItem) {
+  initDatabase();
   db.runSync(
     "UPDATE menu_items SET name = ?, price = ?, cost = ?, category = ?, emoji = ?, is_veg = ? WHERE id = ?",
     [item.name.trim(), item.price, item.cost, item.category || "Menu", item.emoji, item.is_veg, item.id]
@@ -128,6 +142,7 @@ export function updateMenuItem(item: MenuItem) {
 }
 
 export function deleteMenuItem(id: number) {
+  initDatabase();
   db.runSync("DELETE FROM menu_items WHERE id = ?", [id]);
 }
 
@@ -151,6 +166,7 @@ export function loadOpenCarts(): Record<string, CartEntry[]> {
 }
 
 export function saveOpenCart(tableLabel: string, entries: CartEntry[]) {
+  initDatabase();
   if (!entries || entries.length === 0) {
     db.runSync("DELETE FROM open_carts WHERE table_label = ?", [tableLabel]);
     return;
@@ -165,7 +181,16 @@ export function saveOpenCart(tableLabel: string, entries: CartEntry[]) {
   );
 }
 
+export function getTodayRevenue(): number {
+  initDatabase();
+  const row = db.getFirstSync<{ revenue: number }>(
+    "SELECT COALESCE(SUM(total), 0) as revenue FROM orders WHERE date(created_at) = date('now', 'localtime')"
+  );
+  return row?.revenue ?? 0;
+}
+
 export function getTodayAnalytics() {
+  initDatabase();
   const summary = db.getFirstSync<{ revenue: number; orders: number }>(
     "SELECT COALESCE(SUM(total), 0) as revenue, COUNT(*) as orders FROM orders WHERE date(created_at) = date('now', 'localtime')"
   );
@@ -248,6 +273,7 @@ export function getRecentBills(period: AnalyticsPeriod, limit = 30): RecentBill[
 }
 
 export function getOrderItems(orderId: number): OrderItemRow[] {
+  initDatabase();
   return db.getAllSync<OrderItemRow>(
     "SELECT id, order_id, item_name, emoji, qty, price, line_total FROM order_items WHERE order_id = ? ORDER BY id ASC",
     [orderId]
@@ -255,6 +281,7 @@ export function getOrderItems(orderId: number): OrderItemRow[] {
 }
 
 export function voidOrder(orderId: number) {
+  initDatabase();
   db.runSync("DELETE FROM order_items WHERE order_id = ?", [orderId]);
   db.runSync("DELETE FROM orders WHERE id = ?", [orderId]);
 }

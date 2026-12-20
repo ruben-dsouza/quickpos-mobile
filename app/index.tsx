@@ -11,8 +11,7 @@ import {
   deleteMenuItem,
   getMenuItems,
   getSettings,
-  getTodayAnalytics,
-  initDatabase,
+  getTodayRevenue,
   loadOpenCarts,
   MenuItem,
   RestaurantSettings,
@@ -61,7 +60,6 @@ export default function QuickPOSScreen() {
   const [showQrInBill, setShowQrInBill] = useState(false);
 
   const refreshData = useCallback(() => {
-    initDatabase();
     const s = getSettings();
     setSettings(s);
     setSelectedTable((prev) => {
@@ -76,8 +74,7 @@ export default function QuickPOSScreen() {
     }
     setMenu(getMenuItems());
     setCartsByTable(loadOpenCarts());
-    const stats = getTodayAnalytics();
-    setTodayRevenue(stats.summary?.revenue ?? 0);
+    setTodayRevenue(getTodayRevenue());
   }, [router]);
 
   useFocusEffect(
@@ -134,7 +131,7 @@ export default function QuickPOSScreen() {
     const priceNum = parseFloat(dishPrice);
     if (!dishName.trim() || Number.isNaN(priceNum) || priceNum <= 0) return;
     if (editingItem) {
-      updateMenuItem({
+      const updatedItem: MenuItem = {
         ...editingItem,
         name: dishName.trim(),
         price: priceNum,
@@ -142,9 +139,11 @@ export default function QuickPOSScreen() {
         category: dishCategory,
         emoji: dishEmoji,
         is_veg: isVeg,
-      });
+      };
+      updateMenuItem(updatedItem);
+      setMenu((prev) => prev.map((m) => (m.id === updatedItem.id ? updatedItem : m)));
     } else {
-      addMenuItem({
+      const created = addMenuItem({
         name: dishName.trim(),
         price: priceNum,
         cost: Math.round(priceNum * 0.4),
@@ -152,24 +151,25 @@ export default function QuickPOSScreen() {
         emoji: dishEmoji,
         is_veg: isVeg,
       });
+      setMenu((prev) => [created, ...prev]);
     }
     setShowDishModal(false);
     setEditingItem(null);
-    refreshData();
   };
 
   const handleDeleteDish = () => {
     if (!editingItem) return;
+    const targetId = editingItem.id;
     Alert.alert("Delete Dish", `Remove "${editingItem.name}" from your menu?`, [
       { text: "Cancel", style: "cancel" },
       {
         text: "Delete",
         style: "destructive",
         onPress: () => {
-          deleteMenuItem(editingItem.id);
+          deleteMenuItem(targetId);
+          setMenu((prev) => prev.filter((m) => m.id !== targetId));
           setShowDishModal(false);
           setEditingItem(null);
-          refreshData();
         },
       },
     ]);
@@ -238,7 +238,7 @@ export default function QuickPOSScreen() {
       );
     }
     clearCurrentTableCart();
-    refreshData();
+    setTodayRevenue(getTodayRevenue());
   };
 
   const hasValidUpi = isValidUpiId(settings.upi_id);

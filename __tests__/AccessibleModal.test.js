@@ -239,7 +239,7 @@ test("Bill modal dismisses via close button, onRequestClose, and backdrop tap wi
   });
 
   const openBillModal = () => {
-    const billBtn = findTouchableByText(renderer.root, "Bill & UPI QR");
+    const billBtn = findTouchableByText(renderer.root, "View Bill");
     TestRenderer.act(() => {
       billBtn.props.onPress();
     });
@@ -248,7 +248,7 @@ test("Bill modal dismisses via close button, onRequestClose, and backdrop tap wi
   const getBillModal = () =>
     renderer.root
       .findAllByType(AccessibleModal)
-      .find((m) => m.props.title.includes("Scan to Pay"));
+      .find((m) => m.props.title.includes("Itemized Bill"));
 
   // 1. Dismiss via header close button
   openBillModal();
@@ -262,7 +262,7 @@ test("Bill modal dismisses via close button, onRequestClose, and backdrop tap wi
   });
   assert.equal(getBillModal().props.visible, false);
   assert.equal(mockDbState.runSyncCalls.length, 0);
-  assert.ok(findTouchableByText(renderer.root, "Bill & UPI QR"));
+  assert.ok(findTouchableByText(renderer.root, "View Bill"));
 
   // 2. Dismiss via onRequestClose (Android Back / Escape)
   openBillModal();
@@ -272,7 +272,7 @@ test("Bill modal dismisses via close button, onRequestClose, and backdrop tap wi
   });
   assert.equal(getBillModal().props.visible, false);
   assert.equal(mockDbState.runSyncCalls.length, 0);
-  assert.ok(findTouchableByText(renderer.root, "Bill & UPI QR"));
+  assert.ok(findTouchableByText(renderer.root, "View Bill"));
 
   // 3. Dismiss via backdrop tap
   openBillModal();
@@ -285,17 +285,19 @@ test("Bill modal dismisses via close button, onRequestClose, and backdrop tap wi
   });
   assert.equal(getBillModal().props.visible, false);
   assert.equal(mockDbState.runSyncCalls.length, 0);
-  assert.ok(findTouchableByText(renderer.root, "Bill & UPI QR"));
+  assert.ok(findTouchableByText(renderer.root, "View Bill"));
 
   // 4. Verify payment buttons have accessibilityRole="button" and still settle order
   openBillModal();
-  const paidCashBtn = findTouchableByText(getBillModal(), "Paid Cash");
-  const paidUpiBtn = findTouchableByText(getBillModal(), "Paid UPI ✓");
-  assert.equal(paidCashBtn.props.accessibilityRole, "button");
-  assert.equal(paidUpiBtn.props.accessibilityRole, "button");
+  const qrToggleBtn = findTouchableByText(getBillModal(), "Show UPI QR Code");
+  const settleCashBtn = findTouchableByText(getBillModal(), "Settle Cash");
+  const settleUpiBtn = findTouchableByText(getBillModal(), "Settle UPI ✓");
+  assert.equal(qrToggleBtn.props.accessibilityRole, "button");
+  assert.equal(settleCashBtn.props.accessibilityRole, "button");
+  assert.equal(settleUpiBtn.props.accessibilityRole, "button");
 
   TestRenderer.act(() => {
-    paidCashBtn.props.onPress();
+    settleCashBtn.props.onPress();
   });
   assert.equal(mockDbState.runSyncCalls.length, 1);
   assert.equal(getBillModal().props.visible, false);
@@ -320,15 +322,20 @@ test("Bill modal missing UPI prompt closes modal and navigates to /setup without
     findTouchableByText(renderer.root, "Masala Chai").props.onPress();
   });
   TestRenderer.act(() => {
-    findTouchableByText(renderer.root, "Bill & UPI QR").props.onPress();
+    findTouchableByText(renderer.root, "View Bill").props.onPress();
   });
 
   const billModal = renderer.root
     .findAllByType(AccessibleModal)
-    .find((m) => m.props.title.includes("Scan to Pay"));
+    .find((m) => m.props.title.includes("Itemized Bill"));
   assert.equal(billModal.props.visible, true);
 
-  const setupPrompt = findTouchableByText(billModal, "No UPI ID configured yet");
+  TestRenderer.act(() => {
+    findTouchableByText(billModal, "Show UPI QR Code").props.onPress();
+  });
+
+  const setupPrompt = findTouchableByText(billModal, "No UPI ID set yet");
+  assert.equal(setupPrompt.props.accessibilityRole, "button");
   TestRenderer.act(() => {
     setupPrompt.props.onPress();
   });

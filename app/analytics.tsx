@@ -1,8 +1,8 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import { Alert, Modal, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect } from "expo-router";
-import * as FileSystem from "expo-file-system";
+import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import {
   AnalyticsPeriod,
@@ -16,6 +16,7 @@ import {
   RecentBill,
   voidOrder,
 } from "../lib/db";
+import { exportOrdersCsv, runWithExportGuard } from "../lib/csvExport";
 
 const PERIODS: { key: AnalyticsPeriod; label: string; title: string }[] = [
   { key: "day", label: "Today", title: "Today's Total Sales" },
@@ -33,6 +34,8 @@ export default function AnalyticsScreen() {
     cashTotal: 0,
     topDishes: [],
   });
+  const [isExporting, setIsExporting] = useState(false);
+  const exportingRef = useRef(false);
   const [recentBills, setRecentBills] = useState<RecentBill[]>([]);
   const [selectedBill, setSelectedBill] = useState<RecentBill | null>(null);
   const [selectedBillItems, setSelectedBillItems] = useState<OrderItemRow[]>([]);
@@ -102,12 +105,18 @@ export default function AnalyticsScreen() {
   const activeMeta = PERIODS.find((p) => p.key === period) ?? PERIODS[0];
 
   const exportCsv = async () => {
-    const rows = db.getAllSync<any>("SELECT * FROM orders ORDER BY id DESC");
-    const header = "id,table_label,subtotal,gst_amount,total,payment_mode,created_at\n";
-    const body = rows.map((r) => `${r.id},${r.table_label},${r.subtotal},${r.gst_amount},${r.total},${r.payment_mode},"${r.created_at}"`).join("\n");
-    const path = `${FileSystem.documentDirectory}quickpos-sales.csv`;
-    await FileSystem.writeAsStringAsync(path, header + body);
-    if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(path);
+    await runWithExportGuard(exportingRef, setIsExporting, async () => {
+      await exportOrdersCsv({
+        db,
+        openWriteHandle: () => {
+          const file = new File(Paths.document, "quickpos-sales.csv");
+          file.create({ overwrite: true });
+          return { uri: file.uri, handle: file.open() };
+        },
+        isSharingAvailable: () => Sharing.isAvailableAsync(),
+        shareFile: (uri) => Sharing.shareAsync(uri),
+      });
+    });
   };
 
   return (
@@ -194,7 +203,7 @@ export default function AnalyticsScreen() {
           )}
         </View>
 
-        <TouchableOpacity style={styles.exportBtn} onPress={exportCsv}>
+        <TouchableOpacity style={styles.exportBtn} onPress={exportCsv} disabled={isExporting}>
           <Text style={styles.exportText}>Export Sales CSV</Text>
         </TouchableOpacity>
       </ScrollView>

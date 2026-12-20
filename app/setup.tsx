@@ -1,7 +1,8 @@
 import React, { useCallback, useState } from "react";
-import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
+import { AccessibleButton, LabeledTextInput, ScreenHeading, SelectableChip } from "../components/ui";
 import { getSettings, saveSettings } from "../lib/db";
 
 const GST_OPTIONS = [0, 5, 12, 18];
@@ -47,12 +48,13 @@ export default function SetupScreen() {
   return (
     <View style={[styles.container, { paddingTop: Math.max(insets.top, 24) + 12 }]}>
       <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
-        <Text style={styles.title}>Restaurant Setup</Text>
+        <ScreenHeading style={styles.title}>Restaurant Setup</ScreenHeading>
         <Text style={styles.subtitle}>Stored 100% offline in local SQLite</Text>
 
         <View style={styles.card}>
-          <Text style={styles.label}>Restaurant / Stall Name</Text>
-          <TextInput
+          <LabeledTextInput
+            label="Restaurant / Stall Name"
+            labelStyle={styles.label}
             style={styles.input}
             placeholder="e.g., Spice Corner Cafe"
             placeholderTextColor="#64748B"
@@ -60,8 +62,11 @@ export default function SetupScreen() {
             onChangeText={setRestaurantName}
           />
 
-          <Text style={styles.label}>Merchant UPI ID (for Dynamic QR Codes)</Text>
-          <TextInput
+          <LabeledTextInput
+            label="Merchant UPI ID (for Dynamic QR Codes)"
+            labelStyle={styles.label}
+            hint="Leave blank if you only accept cash; QR bills will use this UPI ID automatically."
+            hintStyle={styles.hint}
             style={styles.input}
             placeholder="e.g., yourname@okicici or 9876543210@paytm"
             placeholderTextColor="#64748B"
@@ -70,35 +75,42 @@ export default function SetupScreen() {
             value={upiId}
             onChangeText={setUpiId}
           />
-          <Text style={styles.hint}>Leave blank if you only accept cash; QR bills will use this UPI ID automatically.</Text>
 
           <Text style={styles.label}>Default GST Rate (%)</Text>
           <View style={styles.chipRow}>
             {GST_OPTIONS.map((rate) => (
-              <TouchableOpacity
+              <SelectableChip
                 key={rate}
+                selected={gstRate === rate}
+                accessibilityLabel={rate === 0 ? "No GST, 0 percent" : `${rate} percent GST`}
                 style={[styles.chip, gstRate === rate && styles.chipActive]}
                 onPress={() => setGstRate(rate)}
               >
                 <Text style={styles.chipText}>{rate === 0 ? "No GST (0%)" : `${rate}%`}</Text>
-              </TouchableOpacity>
+              </SelectableChip>
             ))}
           </View>
 
           <Text style={styles.label}>Number of Dining Tables (+ Parcel)</Text>
           <View style={styles.chipRow}>
             {TABLE_COUNTS.map((cnt) => (
-              <TouchableOpacity
+              <SelectableChip
                 key={cnt}
+                selected={parsedTables === cnt}
+                accessibilityLabel={`${cnt} Tables`}
                 style={[styles.chip, parsedTables === cnt && styles.chipActive]}
                 onPress={() => setTableCountInput(String(cnt))}
               >
                 <Text style={styles.chipText}>{cnt} Tables</Text>
-              </TouchableOpacity>
+              </SelectableChip>
             ))}
           </View>
-          <TextInput
-            style={[styles.input, { marginTop: 10 }]}
+          <LabeledTextInput
+            label="Custom Table Count"
+            labelStyle={styles.label}
+            hint="Enter 0 for Parcel-only counter, or any number up to 50 tables."
+            hintStyle={styles.hint}
+            style={styles.input}
             placeholder="Custom table count (0–50, e.g. 15)"
             placeholderTextColor="#64748B"
             keyboardType="number-pad"
@@ -106,12 +118,16 @@ export default function SetupScreen() {
             value={tableCountInput}
             onChangeText={handleTableTextChange}
           />
-          <Text style={styles.hint}>Enter 0 for Parcel-only counter, or any number up to 50 tables.</Text>
         </View>
 
-        <TouchableOpacity style={styles.saveBtn} onPress={handleSave}>
+        <AccessibleButton
+          style={styles.saveBtn}
+          onPress={handleSave}
+          accessibilityLabel="Save and Start Billing"
+          accessibilityHint="Saves restaurant settings and opens the ordering screen"
+        >
           <Text style={styles.saveBtnText}>Save & Start Billing</Text>
-        </TouchableOpacity>
+        </AccessibleButton>
       </ScrollView>
     </View>
   );

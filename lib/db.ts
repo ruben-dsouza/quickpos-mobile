@@ -13,6 +13,23 @@ export interface RestaurantSettings {
   is_configured: number;
 }
 
+export type AnalyticsPeriod = "day" | "month" | "year";
+
+export interface TopDish {
+  item_name: string;
+  emoji: string;
+  total_qty: number;
+  total_revenue: number;
+}
+
+export interface PeriodAnalytics {
+  revenue: number;
+  orders: number;
+  upiTotal: number;
+  cashTotal: number;
+  topDishes: TopDish[];
+}
+
 export function initDatabase() {
   db.execSync(`
     PRAGMA journal_mode = WAL;
@@ -27,6 +44,16 @@ export function initDatabase() {
     );
     CREATE INDEX IF NOT EXISTS idx_orders_created_at_mode_total
       ON orders (created_at, payment_mode, total);
+    CREATE TABLE IF NOT EXISTS order_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_id INTEGER NOT NULL,
+      item_name TEXT NOT NULL,
+      emoji TEXT DEFAULT '🍽️',
+      qty INTEGER NOT NULL,
+      price REAL NOT NULL,
+      line_total REAL NOT NULL,
+      created_at TEXT DEFAULT (datetime('now', 'localtime'))
+    );
     CREATE TABLE IF NOT EXISTS settings (
       id INTEGER PRIMARY KEY CHECK (id = 1),
       restaurant_name TEXT DEFAULT 'QuickPOS',
@@ -82,4 +109,37 @@ export function getTodayAnalytics() {
     split.push({ payment_mode: row.payment_mode, total: row.total });
   }
   return { summary: { revenue, orders }, split };
+}
+
+export function getAnalyticsByPeriod(period: AnalyticsPeriod): PeriodAnalytics {
+  initDatabase();
+  const dateFilter =
+    period === "day"
+      ? "date(created_at) = date('now', 'localtime')"
+      : period === "month"
+      ? "strftime('%Y-%m', created_at) = strftime('%Y-%m', 'now', 'localtime')"
+      : "strftime('%Y', created_at) = strftime('%Y', 'now', 'localtime')";
+
+  const summary = db.getFirstSync<{ revenue: number; orders: number }>(
+    `SELECT COALESCE(SUM(total), 0) as revenue, COUNT(*) as orders FROM orders WHERE ${dateFilter}`
+  );
+  const split = db.getAllSync<{ payment_mode: string; total: number }>(
+    `SELECT payment_mode, COALESCE(SUM(total), 0) as total FROM orders WHERE ${dateFilter} GROUP BY payment_mode`
+  );
+  const topDishes = db.getAllSync<TopDish>(
+    `SELECT item_name, MAX(emoji) as emoji, SUM(qty) as total_qty, SUM(line_total) as total_revenue
+     FROM order_items
+     WHERE ${dateFilter}
+     GROUP BY item_name
+     ORDER BY total_qty DESC, total_revenue DESC
+     LIMIT 15`
+  );
+
+  return {
+    revenue: summary?.revenue ?? 0,
+    orders: summary?.orders ?? 0,
+    upiTotal: split.find((s) => s.payment_mode === "UPI")?.total ?? 0,
+    cashTotal: split.find((c) => c.payment_mode === "CASH")?.total ?? 0,
+    topDishes,
+  };
 }
